@@ -33,19 +33,23 @@ class KeyBundle:
         sequence = np.random.SeedSequence([int(self.master_seed), _PURPOSES[purpose], int(index)])
         return np.random.default_rng(sequence)
 
-    def _evaluation_keys(self, purpose: str, length: int) -> np.ndarray:
+    def _evaluation_keys(self, purpose: str, length: int, n: int = N) -> np.ndarray:
         if length < 0:
             raise ValueError("key length cannot be negative")
-        return self._rng(purpose).integers(1, 257 - N, size=length, dtype=np.uint16).astype(np.uint8)
+        if not 2 <= n <= 255:
+            raise ValueError("the number of shares must be between 2 and 255")
+        # Share i is evaluated at K + i, so K has to stay inside 1..256-n for the
+        # n points of one pair to remain nonzero and pairwise distinct.
+        return self._rng(purpose).integers(1, 257 - n, size=length, dtype=np.uint16).astype(np.uint8)
 
-    def lr_keys(self, length: int) -> np.ndarray:
-        return self._evaluation_keys("K_L", length)
+    def lr_keys(self, length: int, n: int = N) -> np.ndarray:
+        return self._evaluation_keys("K_L", length, n)
 
-    def code_keys(self, length: int) -> np.ndarray:
-        return self._evaluation_keys("K_C", length)
+    def code_keys(self, length: int, n: int = N) -> np.ndarray:
+        return self._evaluation_keys("K_C", length, n)
 
-    def msa_keys(self, length: int) -> np.ndarray:
-        return self._evaluation_keys("K_A", length)
+    def msa_keys(self, length: int, n: int = N) -> np.ndarray:
+        return self._evaluation_keys("K_A", length, n)
 
     def stream_seed(self, name: str = "K_sc", index: int = 0) -> int:
         return int(self._rng(name, index).integers(0, 2**32, dtype=np.uint64))

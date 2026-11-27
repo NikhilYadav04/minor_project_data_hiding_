@@ -19,7 +19,11 @@
     "E15_threshold_matrix",
     "E16_attack_matrix",
     "E17_final_evaluation",
-    "E18_paper_fidelity"
+    "E18_paper_fidelity",
+    "E19_threshold_generalisation",
+    "E20_robustness_sweep",
+    "E21_paper_tables",
+    "E22_worked_examples"
   ],
   "image_names": [
     "airplane",

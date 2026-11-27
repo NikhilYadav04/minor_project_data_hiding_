@@ -14,9 +14,9 @@ couple,bundled_public_substitute,med,5.20062255859375,5.19989013671875,5.1721
 elaine,bundled_public_substitute,bilinear,5.42620849609375,5.42547607421875,5.1708
 elaine,bundled_public_substitute,edge_directed,5.35125732421875,5.35052490234375,5.1708
 elaine,bundled_public_substitute,med,5.204010009765625,5.203277587890625,5.1708
-man,bundled_public_substitute,bilinear,6.61981201171875,6.61907958984375,5.433
-man,bundled_public_substitute,edge_directed,6.61981201171875,6.61907958984375,5.433
-man,bundled_public_substitute,med,6.618133544921875,6.617401123046875,5.433
+man,bundled_public_substitute,bilinear,5.256011962890625,5.255279541015625,5.433
+man,bundled_public_substitute,edge_directed,5.212127685546875,5.211395263671875,5.433
+man,bundled_public_substitute,med,5.090728759765625,5.089996337890625,5.433
 peppers,bundled_public_substitute,bilinear,5.47747802734375,5.47674560546875,5.0868
 peppers,bundled_public_substitute,edge_directed,5.439910888671875,5.439178466796875,5.0868
 peppers,bundled_public_substitute,med,5.240692138671875,5.239959716796875,5.0868

@@ -1,0 +1,19 @@
+example,quantity,paper_prints,this_implementation,kind,match,note
+Fig. 5,"block 1 shares of pair (73, 76)",236 202 53 19,236 202 53 19,exact,True,f(x) = a0 + a1*x + 106*x^2 evaluated at x = 110..113
+Fig. 5,"block 2 shares of pair (77, 78)",97 151 38 208,97 151 38 208,exact,True,f(x) = a0 + a1*x + 184*x^2 evaluated at x = 6..9
+Fig. 5,"four-share column, share 2",236 151,202 151,paper slip,False,the figure repeats 236 where its own equations give the first value
+Fig. 5,"four-share column, share 4",236 208,19 208,paper slip,False,the figure repeats 236 where its own equations give the first value
+Fig. 5,recovery from every 3 of 4 shares,not printed,block 1: 4/4; block 2: 4/4,exact,True,the paper only claims it; all four subsets were run
+Fig. 6,LR image,73 76 77 78,73 76 77 78,exact,True,top-left pixel of each 2x2 block
+Fig. 6,prediction-error sequence,-1 4 -5 4 1 -4 -1 -3 1 0 -2 2,-1 4 -5 4 1 -4 -1 -3 1 0 -2 2,exact,True,"E = M - H, block-first cells dropped"
+Fig. 6,sequence order this project uses,-1 4 -5 4 1 -4 -1 -3 1 0 -2 2,-1 -5 4 4 1 -4 -1 1 0 -3 -2 2,convention,False,"same symbols, block-major instead of row-major, so the compressed length is unchanged"
+Fig. 6,compression code,101 00010 00111 00010 100 1111 101 0010 100 010 110 0000,101 00010 00111 00010 100 1111 101 0010 100 010 110 0000,exact,True,"45 bits, printed as twelve indicators"
+Fig. 6,compressed bit length,45,45,exact,True,the figure's own indicator line
+Fig. 6,decimal byte string,162 49 79 165 22 0,162 56 167 210 139 0,paper slip,False,the printed 45-bit stream packs to these bytes; only the first agrees with the figure
+Fig. 6,byte string with the third indicator as 0011,162 49 79 165 22 0,162 49 79 165 22 0,exact,True,"44 bits plus four pad bits reproduces the figure exactly, so the stray 1 is the whole error"
+Fig. 6,encrypted share after 2x4 expansion,236 17 180 212 104 254 183 22 97 58 136 115 20 233 84 174,236 17 180 212 104 254 183 22 97 58 136 115 20 233 84 174,exact,True,"share values at block position 0, the figure's own fill everywhere else"
+Fig. 6,final share with the code share,236 76 132 234 104 254 183 22 97 58 136 115 20 233 84 174,236 76 132 234 104 254 183 22 97 58 136 115 20 233 84 174,exact,True,76 132 234 written to redundant slots 0..2
+Fig. 6,embedded share with the additional data,236 76 132 234 199 12 243 115 97 44 187 143 248 9 82 78,236 76 132 234 199 12 243 115 97 44 187 143 248 9 82 78,exact,True,eleven payload bytes written to redundant slots 3..13
+Fig. 6,Eq. 15 capacity of a 4x4 share,"14 slots, all 14 used","14 slots, 14 used",exact,True,7 bits per pixel over 16 pixels
+Fig. 6,masked image rebuilt from LR plus residual,the printed masked image,73 75 76 76 70 79 75 69 77 76 78 70 77 77 74 78,exact,True,"the RCAN cell of the figure is used as-is, with the LR pixels written back over its block-first cells"
+Fig. 6,this project's own compressed stream,45 payload bits,1610 bits,convention,False,ours carries the code table so the decoder needs no side channel; the payload alone is the same 45 bits

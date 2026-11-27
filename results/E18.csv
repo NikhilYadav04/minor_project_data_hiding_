@@ -19,10 +19,10 @@ elaine,telea_integer,telea,edge_directed,integer,none,863061,5.30316162109375,39
 elaine,contextual_integer,contextual,edge_directed,integer,none,861868,5.305450439453125,37.9987,0.996298,0.159691,True,True
 elaine,telea_rcan_style,telea,rcan_style,rcan_style_fixed_point,3143e4317908e3582bb7659ed75cbec07286601a91231de5aa160982fe5c268e,942637,5.151397705078125,39.052,0.996583,0.140667,True,True
 elaine,contextual_rcan_style,contextual,rcan_style,rcan_style_fixed_point,3143e4317908e3582bb7659ed75cbec07286601a91231de5aa160982fe5c268e,942290,5.15203857421875,37.9987,0.996298,0.159691,True,True
-man,telea_integer,telea,edge_directed,integer,none,203436,6.561309814453125,59.3614,0.995333,0.025444,True,True
-man,contextual_integer,contextual,edge_directed,integer,none,199308,6.569183349609375,83.3953,0.999986,0.000298,True,True
-man,telea_rcan_style,telea,rcan_style,rcan_style_fixed_point,3143e4317908e3582bb7659ed75cbec07286601a91231de5aa160982fe5c268e,205358,6.557647705078125,59.3614,0.995333,0.025444,True,True
-man,contextual_rcan_style,contextual,rcan_style,rcan_style_fixed_point,3143e4317908e3582bb7659ed75cbec07286601a91231de5aa160982fe5c268e,199431,6.568939208984375,83.3953,0.999986,0.000298,True,True
+man,telea_integer,telea,edge_directed,integer,none,931930,5.17181396484375,32.5044,0.991512,0.431103,True,True
+man,contextual_integer,contextual,edge_directed,integer,none,931387,5.1728515625,32.9167,0.991781,0.409935,True,True
+man,telea_rcan_style,telea,rcan_style,rcan_style_fixed_point,3143e4317908e3582bb7659ed75cbec07286601a91231de5aa160982fe5c268e,1015608,5.01220703125,32.5044,0.991512,0.431103,True,True
+man,contextual_rcan_style,contextual,rcan_style,rcan_style_fixed_point,3143e4317908e3582bb7659ed75cbec07286601a91231de5aa160982fe5c268e,1015602,5.01220703125,32.9167,0.991781,0.409935,True,True
 peppers,telea_integer,telea,edge_directed,integer,none,817074,5.390869140625,33.441,0.994817,0.349251,True,True
 peppers,contextual_integer,contextual,edge_directed,integer,none,815972,5.392974853515625,32.7798,0.994817,0.375523,True,True
 peppers,telea_rcan_style,telea,rcan_style,rcan_style_fixed_point,3143e4317908e3582bb7659ed75cbec07286601a91231de5aa160982fe5c268e,935163,5.1656494140625,33.441,0.994817,0.349251,True,True

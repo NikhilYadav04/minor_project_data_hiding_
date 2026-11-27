@@ -69,19 +69,21 @@ def owner_encode(
 ) -> OwnerOutput:
     image = np.asarray(img, dtype=np.uint8)
     validate_image_shape(image.shape)
-    if (r, n) != (R, N):
-        raise ValueError("this implementation is configured for (r, n) = (3, 4)")
+    if not 2 <= r <= n:
+        raise ValueError("require 2 <= r <= n")
+    if n > 255:
+        raise ValueError("at most 255 shares are supported")
     timings = {}
     if msa_mode == "manual":
         selected_rect = rect
-    elif msa_mode in {"auto_texture", "auto_edge"}:
+    elif msa_mode in {"auto_texture", "auto_edge", "auto_saliency"}:
         if rect is None:
             dimensions = (60, 40)
         else:
             dimensions = (int(rect[2]), int(rect[3]))
         selected_rect = select_adaptive_rect(image, msa_mode.removeprefix("auto_"), *dimensions)
     else:
-        raise ValueError("msa_mode must be 'manual', 'auto_texture', or 'auto_edge'")
+        raise ValueError("msa_mode must be 'manual', 'auto_texture', 'auto_edge', or 'auto_saliency'")
     start = time.perf_counter()
     msa = prepare_msa(image, selected_rect, keys.stream_seed("K_sc"), inpainting_method)
     timings["t_inpaint"] = time.perf_counter() - start
@@ -107,12 +109,12 @@ def owner_encode(
     lr_pairs = low.reshape(-1, 2)
     sc_pairs = C_bytes.reshape(-1, 2)
     sa_pairs = msa.pairs
-    shared_lr = share_pairs(lr_pairs, keys.lr_keys(len(lr_pairs)), r, n, keys.rng_coeff("L"))
+    shared_lr = share_pairs(lr_pairs, keys.lr_keys(len(lr_pairs), n), r, n, keys.rng_coeff("L"))
     # The extension makes the code and MSA streams recoverable from any
     # threshold subset, so one damaged or missing share does not block
     # masked/original recovery.
-    shared_sc = share_pairs(sc_pairs, keys.code_keys(len(sc_pairs)), r, n, keys.rng_coeff("C"))
-    shared_sa = share_pairs(sa_pairs, keys.msa_keys(len(sa_pairs)), r, n, keys.rng_coeff("A")) if len(sa_pairs) else np.empty((n, 0), dtype=np.uint8)
+    shared_sc = share_pairs(sc_pairs, keys.code_keys(len(sc_pairs), n), r, n, keys.rng_coeff("C"))
+    shared_sa = share_pairs(sa_pairs, keys.msa_keys(len(sa_pairs), n), r, n, keys.rng_coeff("A")) if len(sa_pairs) else np.empty((n, 0), dtype=np.uint8)
     timings["t_share"] = time.perf_counter() - start
 
     start = time.perf_counter()
@@ -146,6 +148,8 @@ def owner_encode(
             "predictor_selection": "automatic" if requested_method == "auto" else "manual",
             "predictor_candidates": predictor_candidates,
             "seed": keys.master_seed,
+            "r": int(r),
+            "n": int(n),
             "msa_mode": msa_mode,
             "inpainting_method": inpainting_method,
             "predictor_backend": "integer" if method in {"bilinear", "edge_directed", "med"} else "rcan_style_fixed_point" if method in {"rcan_style", "rcan_lite"} else "adaptive_integer",
@@ -159,22 +163,22 @@ def owner_encode(
     return OwnerOutput(final_shares, expanded_shares, msa.masked, timings)
 
 
-def recover_stage1(shares, idx, keys: KeyBundle, method: str = "edge_directed") -> np.ndarray:
-    if len(shares) < R:
-        raise InsufficientSharesError("Stage 1 requires three shares")
+def recover_stage1(shares, idx, keys: KeyBundle, method: str = "edge_directed", r: int = R, n: int = N) -> np.ndarray:
     selected = list(shares) if len(shares) == len(idx) else [shares[i] for i in idx]
+    if len(selected) < r:
+        raise InsufficientSharesError(f"Stage 1 requires {r} shares")
     shape = _check_share_shapes(selected)
     for share, share_index in zip(selected, idx):
         require_valid_share(share, share_index, keys.auth_seed(share_index))
     arrays = [extract_shared(np.asarray(share, dtype=np.uint8)) for share in selected]
-    pairs = recover_pairs(np.stack([array.reshape(-1) for array in arrays]), idx, keys.lr_keys(arrays[0].size), R)
+    pairs = recover_pairs(np.stack([array.reshape(-1) for array in arrays]), idx, keys.lr_keys(arrays[0].size, n), r)
     return pairs.reshape(-1).reshape(shape[0] // 2, shape[1] // 2)
 
 
-def _recover_code(shares, indexes, keys: KeyBundle) -> tuple[np.ndarray, dict]:
+def _recover_code(shares, indexes, keys: KeyBundle, r: int = R, n: int = N) -> tuple[np.ndarray, dict]:
     shape = _check_share_shapes(shares)
-    if len(shares) != R or len(indexes) != R:
-        raise InsufficientSharesError("code recovery requires three valid shares")
+    if len(shares) != r or len(indexes) != r:
+        raise InsufficientSharesError(f"code recovery requires {r} valid shares")
     for share, index in zip(shares, indexes):
         require_valid_share(share, index, keys.auth_seed(index))
     core = [extract_core(share) for share in shares]
@@ -182,14 +186,14 @@ def _recover_code(shares, indexes, keys: KeyBundle) -> tuple[np.ndarray, dict]:
     if any(info["LEN_SC"] != infos[0]["LEN_SC"] or info["BITLEN_C"] != infos[0]["BITLEN_C"] for info in infos):
         raise InvalidKeyError("shares do not agree on compressed-code metadata")
     sc = np.stack([entry[0] for entry in core])
-    pairs = recover_pairs(sc, list(indexes), keys.code_keys(len(sc[0])), R)
+    pairs = recover_pairs(sc, list(indexes), keys.code_keys(len(sc[0]), n), r)
     return pairs.reshape(-1), infos[0]
 
 
-def _recover_stage2_selected(shares, indexes, keys: KeyBundle, method: str = "edge_directed") -> np.ndarray:
+def _recover_stage2_selected(shares, indexes, keys: KeyBundle, method: str = "edge_directed", r: int = R, n: int = N) -> np.ndarray:
     shape = _check_share_shapes(shares)
-    low = recover_stage1(shares, list(indexes), keys, method)
-    code_bytes, info = _recover_code(shares, list(indexes), keys)
+    low = recover_stage1(shares, list(indexes), keys, method, r, n)
+    code_bytes, info = _recover_code(shares, list(indexes), keys, r, n)
     bits = np.unpackbits(code_bytes, bitorder="big")[: info["BITLEN_C"]]
     sequence = decompress_residuals(bits, 3 * shape[0] * shape[1] // 4)
     prediction = predict(low, method)
@@ -200,24 +204,24 @@ def _recover_stage2_selected(shares, indexes, keys: KeyBundle, method: str = "ed
     return masked.astype(np.uint8)
 
 
-def recover_stage2(shares, keys: KeyBundle, method: str = "edge_directed") -> np.ndarray:
-    if len(shares) != N:
-        raise InsufficientSharesError("Stage 2 requires all four shares")
+def recover_stage2(shares, keys: KeyBundle, method: str = "edge_directed", r: int = R, n: int = N) -> np.ndarray:
+    if len(shares) != n:
+        raise InsufficientSharesError(f"Stage 2 requires all {n} shares")
     for index, share in enumerate(shares):
         require_valid_share(share, index, keys.auth_seed(index))
-    return _recover_stage2_selected(shares[:R], list(range(R)), keys, method)
+    return _recover_stage2_selected(shares[:r], list(range(r)), keys, method, r, n)
 
 
-def recover_stage3(shares, keys: KeyBundle, method: str = "edge_directed") -> np.ndarray:
-    if len(shares) != N:
-        raise InsufficientSharesError("Stage 3 requires all four shares")
+def recover_stage3(shares, keys: KeyBundle, method: str = "edge_directed", r: int = R, n: int = N) -> np.ndarray:
+    if len(shares) != n:
+        raise InsufficientSharesError(f"Stage 3 requires all {n} shares")
     for index, share in enumerate(shares):
         require_valid_share(share, index, keys.auth_seed(index))
-    return _recover_stage3_selected(shares[:R], list(range(R)), keys, method)
+    return _recover_stage3_selected(shares[:r], list(range(r)), keys, method, r, n)
 
 
-def _recover_stage3_selected(shares, indexes, keys: KeyBundle, method: str = "edge_directed") -> np.ndarray:
-    masked = _recover_stage2_selected(shares, indexes, keys, method)
+def _recover_stage3_selected(shares, indexes, keys: KeyBundle, method: str = "edge_directed", r: int = R, n: int = N) -> np.ndarray:
+    masked = _recover_stage2_selected(shares, indexes, keys, method, r, n)
     core = [extract_core(share) for share in shares]
     len_sa = core[0][2]["LEN_SA"]
     if len_sa == 0:
@@ -225,25 +229,49 @@ def _recover_stage3_selected(shares, indexes, keys: KeyBundle, method: str = "ed
     if any(entry[2]["LEN_SA"] != len_sa for entry in core):
         raise InvalidKeyError("shares do not agree on MSA metadata")
     sa = np.stack([entry[1] for entry in core])
-    pairs = recover_pairs(sa, list(indexes), keys.msa_keys(len(sa[0])), R)
+    pairs = recover_pairs(sa, list(indexes), keys.msa_keys(len(sa[0]), n), r)
     return restore_msa(masked, pairs, keys.stream_seed("K_sc"))
 
 
-def recover_available(shares, keys: KeyBundle, method: str = "edge_directed", stage: int = 3, indexes=None) -> tuple[np.ndarray, list[int]]:
+def recover_selected(shares, indexes, keys: KeyBundle, stage: int, method: str = "edge_directed",
+                     r: int = R, n: int = N) -> np.ndarray:
+    """Recover from an explicitly chosen threshold subset of shares.
+
+    ``indexes`` carries the original share identities, so a withheld or tampered
+    share never shifts the evaluation points of the shares that are supplied.
+    """
+    if stage not in {1, 2, 3}:
+        raise ValueError("stage must be 1, 2, or 3")
+    selected = [int(index) for index in indexes]
+    if len(shares) != r or len(selected) != r or len(set(selected)) != r:
+        raise InsufficientSharesError(f"stage {stage} requires exactly {r} distinct shares")
+    if any(index < 0 or index >= n for index in selected):
+        raise InsufficientSharesError(f"share index must lie in 0..{n - 1}")
+    for share, share_index in zip(shares, selected):
+        require_valid_share(share, share_index, keys.auth_seed(share_index))
+    if stage == 1:
+        return recover_stage1(list(shares), selected, keys, method, r, n)
+    if stage == 2:
+        return _recover_stage2_selected(shares, selected, keys, method, r, n)
+    return _recover_stage3_selected(shares, selected, keys, method, r, n)
+
+
+def recover_available(shares, keys: KeyBundle, method: str = "edge_directed", stage: int = 3, indexes=None,
+                      r: int = R, n: int = N) -> tuple[np.ndarray, list[int]]:
     """Recover using the first valid threshold subset and report usable shares."""
     arrays = list(shares)
     actual_indexes = list(range(len(arrays))) if indexes is None else [int(index) for index in indexes]
     valid_indexes = find_valid_shares(arrays, keys, actual_indexes)
-    if len(valid_indexes) < R:
-        raise InsufficientSharesError(f"need {R} valid shares; found {len(valid_indexes)}")
-    selected_indexes = valid_indexes[:R]
+    if len(valid_indexes) < r:
+        raise InsufficientSharesError(f"need {r} valid shares; found {len(valid_indexes)}")
+    selected_indexes = valid_indexes[:r]
     selected = [arrays[actual_indexes.index(index)] for index in selected_indexes]
     if stage == 1:
-        image = recover_stage1(selected, selected_indexes, keys, method)
+        image = recover_stage1(selected, selected_indexes, keys, method, r, n)
     elif stage == 2:
-        image = _recover_stage2_selected(selected, selected_indexes, keys, method)
+        image = _recover_stage2_selected(selected, selected_indexes, keys, method, r, n)
     elif stage == 3:
-        image = _recover_stage3_selected(selected, selected_indexes, keys, method)
+        image = _recover_stage3_selected(selected, selected_indexes, keys, method, r, n)
     else:
         raise ValueError("stage must be 1, 2, or 3")
     return image, valid_indexes

@@ -1,0 +1,50 @@
+{
+  "protocol": "Author-annotated reference MSA boxes for the eight bundled 512x512 substitute images. One box per image, drawn as the 60x40 window a data owner would most plausibly want to hide, chosen by inspecting each image with a 64-pixel coordinate grid. The dimensions match the automatic selectors so intersection-over-union against them is meaningful. This is a small hand annotation, not a user study, and the images are public substitutes rather than the paper's figures.",
+  "image_size": 512,
+  "window": {
+    "height": 60,
+    "width": 40
+  },
+  "images": {
+    "airplane": {
+      "top": 120,
+      "left": 205,
+      "note": "Face of the man at the telescope."
+    },
+    "baboon": {
+      "top": 135,
+      "left": 135,
+      "note": "Left eye of the cat."
+    },
+    "boat": {
+      "top": 140,
+      "left": 248,
+      "note": "Payload fairing at the nose of the rocket."
+    },
+    "couple": {
+      "top": 70,
+      "left": 200,
+      "note": "Face of the astronaut."
+    },
+    "elaine": {
+      "top": 40,
+      "left": 425,
+      "note": "Largest and most detailed coin, top right."
+    },
+    "man": {
+      "top": 150,
+      "left": 235,
+      "note": "Glasses and eyes of the portrait."
+    },
+    "peppers": {
+      "top": 320,
+      "left": 288,
+      "note": "Reflecting bowl of the spoon."
+    },
+    "sailboat": {
+      "top": 90,
+      "left": 355,
+      "note": "Crater with bright ejecta, the most identifiable landmark."
+    }
+  }
+}

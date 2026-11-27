@@ -1,9 +1,9 @@
-image,candidate_pairs_with_true_key,candidate_pairs_total,without_key_observation
-airplane,256,65536,not enumerable from a single sample
-baboon,256,65536,not enumerable from a single sample
-boat,256,65536,not enumerable from a single sample
-couple,256,65536,not enumerable from a single sample
-elaine,256,65536,not enumerable from a single sample
-man,256,65536,not enumerable from a single sample
-peppers,256,65536,not enumerable from a single sample
-sailboat,256,65536,not enumerable from a single sample
+image,shares_held,threshold,pairs_examined,candidates_per_pair,secret_pair_space,secret_pair_coverage,held_share_entropy_bits,distinct_secrets_mean,distinct_secrets_min,secret_entropy_bits_mean,max_candidate_probability,pairs_fully_determined,all_candidates_reproduce_shares,candidates_after_extra_share_mean,candidates_after_extra_share_max,pairs_resolved_by_extra_share,extra_share_secret_correct,guess_mae,guess_psnr,flat_gray_mae,flat_gray_psnr,pooled_secret_entropy_bits,witness_share
+airplane,2,3,4096,256,65536,0.00390625,7.972961252163915,256.0,256,8.0,0.00390625,0,True,1.0,1,4096,True,65.26904296875,10.727334796103754,65.26904296875,10.727334796103754,8.0,2
+baboon,2,3,4096,256,65536,0.00390625,7.9794194056601,256.0,256,8.0,0.00390625,0,True,1.0,1,4096,True,25.83935546875,17.70328778055616,25.83935546875,17.70328778055616,8.0,2
+boat,2,3,4096,256,65536,0.00390625,7.980038604241321,256.0,256,8.0,0.00390625,0,True,1.0,1,4096,True,69.175048828125,10.879005857226606,69.175048828125,10.879005857226606,8.0,2
+couple,2,3,4096,256,65536,0.00390625,7.9780136135887885,256.0,256,8.0,0.00390625,0,True,1.0,1,4096,True,64.73046875,10.469485813413911,64.73046875,10.469485813413911,8.0,2
+elaine,2,3,4096,256,65536,0.00390625,7.980272877715414,256.0,256,8.0,0.00390625,0,True,1.0,1,4096,True,53.290283203125,12.424686786390819,53.290283203125,12.424686786390819,8.0,2
+man,2,3,4096,256,65536,0.00390625,7.974689266413652,256.0,256,8.0,0.00390625,0,True,1.0,1,4096,True,73.389892578125,9.556691450935901,73.389892578125,9.556691450935901,8.0,2
+peppers,2,3,4096,256,65536,0.00390625,7.98013893054634,256.0,256,8.0,0.00390625,0,True,1.0,1,4096,True,50.191650390625,12.27655710232893,50.191650390625,12.27655710232893,8.0,2
+sailboat,2,3,4096,256,65536,0.00390625,7.977206793914596,256.0,256,8.0,0.00390625,0,True,1.0,1,4096,True,16.231201171875,21.89261916774167,16.231201171875,21.89261916774167,8.0,2

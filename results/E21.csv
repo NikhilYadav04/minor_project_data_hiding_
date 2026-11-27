@@ -1,0 +1,9 @@
+image,msa_note,msa_top,msa_left,msa_height,msa_width,msa_percent,predictor_selected,bpp_paper,bpp_free,above_paper_claim,quoted_bpp,bpp_delta,share_entropy,share_min,share_max,horizontal_correlation,vertical_correlation,npcr,uaci,masked_psnr,masked_ssim,stage1_exact,stage2_exact,stage3_exact,tampered_share_detected,tampered_recovery_exact,encode_ms
+airplane,Face of the man at the telescope.,120,205,60,40,0.916,med,5.1654,5.1647,True,5.4867,-0.3213,7.9993,0,255,0.0155,0.0093,99.6154,33.4184,34.8793,0.994182,True,True,True,True,True,221.91
+baboon,Left eye of the cat.,135,135,60,40,0.916,med,5.3591,5.3583,True,5.1466,0.2125,7.9992,0,255,0.0056,0.0054,99.6092,26.7502,39.6862,0.996206,True,True,True,True,True,205.35
+boat,Payload fairing at the nose of the rocket.,140,248,60,40,0.916,med,5.7065,5.7058,True,5.0487,0.6578,7.9993,0,255,0.012,0.0144,99.6111,33.2738,44.1487,0.997102,True,True,True,True,True,199.47
+couple,Face of the astronaut.,70,200,60,40,0.916,med,5.1693,5.1686,True,5.1721,-0.0028,7.9993,0,255,0.0062,0.0074,99.6032,33.9778,38.1139,0.994337,True,True,True,True,True,224.88
+elaine,"Largest and most detailed coin, top right.",40,425,60,40,0.916,med,5.1765,5.1758,True,5.1708,0.0057,7.9993,0,255,0.0069,0.0117,99.6161,30.7418,39.5033,0.992887,True,True,True,True,True,218.54
+man,Glasses and eyes of the portrait.,150,235,60,40,0.916,med,5.0586,5.0579,True,5.433,-0.3744,7.9993,0,255,0.0136,0.0061,99.6083,36.186,34.8411,0.993671,True,True,True,True,True,227.98
+peppers,Reflecting bowl of the spoon.,320,288,60,40,0.916,med,5.2117,5.211,True,5.0868,0.1249,7.9993,0,255,0.0122,0.0095,99.6129,30.9906,32.34,0.992302,True,True,True,True,True,215.74
+sailboat,"Crater with bright ejecta, the most identifiable landmark.",90,355,60,40,0.916,med,5.7526,5.7518,True,5.2857,0.4669,7.9993,0,255,0.0084,0.0085,99.608,25.7295,42.3688,0.997278,True,True,True,True,True,177.46
