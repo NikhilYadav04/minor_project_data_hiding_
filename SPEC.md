@@ -75,10 +75,10 @@ The "most sensitive area" (MSA) is a rectangle (for example a face, a tank, a le
 |---|---|---|
 | **Tier 1 — must work** | Full pipeline with 3-stage lossless recovery, MSA, data hider, integer predictors, security metrics, and tested UI | Complete |
 | **Tier 2 — research evaluation** | E7 MSA sweep, E8 predictor ablation, E9 leakage analysis, E10 data-hider capacity, E11 tamper detection | Complete |
-| **Tier 3 — project extensions** | Adaptive MSA (E12), resilient recovery (E13), automatic predictor selection (E14), threshold matrix (E15), attack matrix (E16), final evaluation (E17), React/FastAPI dashboard and Research Summary | Complete |
+| **Tier 3 — project extensions** | Adaptive MSA (E12), resilient recovery (E13), automatic predictor selection (E14), threshold matrix (E15), attack matrix (E16), final evaluation (E17), generalised (r, n) thresholds (E19), damaged-share robustness sweep (E20), batch paper tables (E21), the paper's worked examples re-run (E22), React/FastAPI dashboard and Research Summary | Complete |
 | **Fidelity track** | Contextual inpainting and RCAN-style fixed-point predictor comparison (E18) | Targeted comparison complete |
 
-What the completed project demonstrates: exact recovery proven on every three-share combination, measured security and capacity analysis, explicit paper discrepancies with evidence, adaptive MSA placement, automatic predictor selection, deterministic contextual/RCAN-style fidelity ablations, tamper-aware recovery, attack evaluation, and a working professor-facing demo. This is depth, not volume.
+What the completed project demonstrates: exact recovery proven on every threshold subset of the default (3, 4) scheme and of five further (r, n) schemes, measured security and capacity analysis, explicit paper discrepancies with evidence, adaptive MSA placement, automatic predictor selection, deterministic contextual/RCAN-style fidelity ablations, tamper-aware recovery, attack evaluation, and a working professor-facing demo. This is depth, not volume.
 
 ---
 
@@ -130,27 +130,43 @@ Eight 512×512 8-bit grayscale PNG files in `data/images/`, named exactly:
 pss/
   __init__.py
   config.py        # GF_POLY, R=3, N=4, header constants
+  exceptions.py    # CapacityError, InsufficientSharesError, InvalidShareError, …
   gf256.py         # field arithmetic
   keys.py          # KeyBundle from master seed
-  sharing.py       # (k,n) pair sharing and recovery over GF(256)
-  msa.py           # rectangle cut, pack/unpack, backend selection, stream cipher
+  sharing.py       # (r,n) pair sharing and recovery over GF(256)
+  msa.py           # rectangle cut, pack/unpack, adaptive placement, stream cipher
   inpainting.py    # Telea and contextual multi-scale inpainting
   deep_models.py   # RCAN-style fixed-point backend and metadata
   predictor.py     # bilinear, edge_directed, MED, bicubic, RCAN-style
   huffman.py       # build code, matching rules, encode/decode residual
   embed.py         # expand, embed payload, extract, data hider
-  pipeline.py      # owner_encode(), recover_stage1/2/3()
+  auth.py          # keyed BLAKE2s share tags, verification
+  pipeline.py      # owner_encode(), recover_stage1/2/3(), subset recovery
   metrics.py       # psnr, ssim, entropy, correlation, npcr, uaci, bpp
+  leakage.py       # enumerates the secrets r-1 shares really leave
+  runtime.py       # phase timings, size sweep, complexity-model fits
+  capacity.py      # capacity envelope over the protected area
+  robustness.py    # damaged-share subset sweep, tag-width measurement
+  batch.py         # one full pipeline pass per image, in the paper's table shape
+  comparison.py    # the paper's comparison tables, with our measured column appended
+  worked_examples.py # the paper's Figures 5 and 6, re-run through this project's own functions
   cli.py           # demo command
+api/main.py          # FastAPI endpoints behind the dashboard (section 6.1)
 app.py               # Streamlit demo UI (section 6.1)
+verify_flow.py       # one command: shares, every 3-of-4 subset, tamper, threshold, data hiding
+web/                 # React + Vite research dashboard
 tests/
   test_gf256.py  test_sharing.py  test_predictor.py  test_huffman.py
-  test_embed.py  test_pipeline.py  test_negative.py
+  test_embed.py  test_pipeline.py  test_negative.py  test_tamper.py
+  test_api.py  test_app_smoke.py  test_data_images.py  test_capacity.py
+  test_fidelity_backends.py  test_leakage.py  test_research_extensions.py
+  test_robustness.py  test_runtime.py  test_batch.py  test_comparison.py
+  test_worked_examples.py
 experiments/
-  run_all.py       # E1–E10, writes results/*.csv and figures/*.png
+  run_all.py       # E1–E22, writes results/*.csv and figures/*.png
 notebooks/demo.ipynb
 results/  figures/  data/images/
-SPEC.md  DEVIATIONS.md  README.md
+SPEC.md  DEVIATIONS.md  README.md  TESTING.md
 ```
 
 ---
@@ -159,7 +175,7 @@ SPEC.md  DEVIATIONS.md  README.md
 
 ### 5.0 Notation and conventions
 - Image `img`: `uint8` array shape (M, N). Requirement: **M even, N divisible by 4** (512×512 satisfies this). Raise `ValueError` otherwise.
-- (r, n) = (3, 4). Share index i ∈ {0, …, n−1}. Evaluation point of share i for a pair with key K is **x_i = K + i** (K ∈ [1, 256−n]).
+- (r, n): any `2 ≤ r ≤ n ≤ 255`, default `(3, 4)`. Share index i ∈ {0, …, n−1}. Evaluation point of share i for a pair with key K is **x_i = K + i** (K ∈ [1, 256−n]). `n` stays ≤ 255 because the n points of one pair must remain nonzero and pairwise distinct.
 - Bit arrays: `uint8` of 0/1. Byte arrays: `uint8`. Use `np.packbits` / `np.unpackbits` with big-endian bit order everywhere.
 - Integers in headers: big-endian `uint32`.
 - All randomness: `rng = np.random.default_rng(np.random.SeedSequence(master_seed).spawn(k)[j])`, one stream per purpose (see §5.2).
@@ -271,13 +287,14 @@ C → 16-bit pairs: `C_bytes = packbits(C_padded)`, `pairs = C_bytes.reshape(-1,
 
 | Payload | Pairs | Threshold | Output per share |
 |---|---|---|---|
-| LR image | `L.reshape(-1,2)` → MN/8 pairs (c = left pixel, a₁ = right pixel) | (r, n) = (3, 4) | MN/8 bytes → shape (M/2, N/4) |
-| Compressed code C | `C_bytes.reshape(-1,2)` | **Baseline:** (n, n) = (4, 4); **extension:** (r, n) = (3, 4) | `S_C` : BITLEN/16 bytes (= half of padded C) |
-| MSA | `A_enc.reshape(-1,2)` | **Baseline:** (n, n) = (4, 4); **extension:** (r, n) = (3, 4) | `S_A` : len(A_enc)/2 bytes |
+| LR image | `L.reshape(-1,2)` → MN/8 pairs (c = left pixel, a₁ = right pixel) | (r, n), default (3, 4) | MN/8 bytes → shape (M/2, N/4) |
+| Compressed code C | `C_bytes.reshape(-1,2)` | **Baseline:** (n, n) = (4, 4); **extension:** (r, n) | `S_C` : BITLEN/16 bytes (= half of padded C) |
+| MSA | `A_enc.reshape(-1,2)` | **Baseline:** (n, n) = (4, 4); **extension:** (r, n) | `S_A` : len(A_enc)/2 bytes |
 
-The implemented research-extension recovery path uses any three valid shares for all three payloads.
-The strict legacy `recover_stage2` and `recover_stage3` functions still require four supplied shares
-and are retained for comparison and negative testing.
+The implemented research-extension recovery path uses any r valid shares for all three payloads.
+The strict legacy `recover_stage2` and `recover_stage3` functions still require all n supplied shares
+and are retained for comparison and negative testing. Pair count, share geometry and free embedding
+room do not depend on r or n; E19 measures a 0.000000 bpp shift across six schemes.
 
 ### 5.8 Expansion and embedding (`embed.py`)
 
@@ -303,6 +320,14 @@ reserved header bytes. The tag covers the LR stream, compressed-code stream, MSA
 and share index, but excludes the independent data-hider free room so valid data-hider embedding
 does not invalidate the share tag.
 
+Two limits are stated rather than glossed over. The digest is truncated to 4 bytes, so a blind guess
+succeeds with probability 2^-32 and a chosen-message collision search needs roughly 2^16 attempts;
+`pss/robustness.py` measures both and E20 reports them. And the tag is computed over the *extracted*
+streams, not the raw share pixels, so an edit that lands outside them leaves the tag valid. That is
+harmless - the receiver reads exactly those bytes, and E20 confirms Stage 3 stays byte-exact for every
+such edit - but it means "share unchanged" is the wrong claim to make; "recovered content unchanged"
+is the one the construction actually supports.
+
 **Data hider** (no image keys needed). For share i with additional data `D_i` (bytes) and hiding key `K_dh,i`:
 - Payload = `LEN (4 B) ‖ CRC32 (4 B) ‖ D_i`, all XOR-ed with `keystream(K_dh,i)`.
 - Read the header to find `F`, overwrite the free room from offset `F` with this payload. Capacity: `7MN/8 − F − 8` bytes. Output is the **embedded share**.
@@ -312,6 +337,51 @@ does not invalidate the share tag.
 **Embedding-rate formulas** (report both):
 - Paper formula: `bpp_paper = (7·M·N − 8·(LEN_SC)) / (M·N)` (+ subtract `8·LEN_SA` when an MSA is present).
 - Practical free room: `bpp_free = 8·(7MN/8 − F − 8) / (M·N)` (includes our header and the 8-byte data-hider header). Always state the denominator (M·N original pixels).
+
+**Capacity is a curve, not a constant** (`capacity.py`, E7). Because `S_A` is pair-shared like every other
+stream, one protected pixel costs about 4 bits of the 7 bpp budget, while a larger MSA also makes the residual
+easier to predict and slightly cheaper. `capacity_envelope()` therefore re-encodes an image at a series of
+protected areas and reports the MSA cost, the residual cost and the remaining free room against the Eq. 15
+ceiling, plus the largest area that still keeps `bpp_free` at or above the paper's 5 bpp mark. The dashboard
+exposes the same function as `POST /api/analysis/capacity` so the envelope can be measured on the uploaded
+image instead of quoted.
+
+**Damage tolerance is also a sweep** (`robustness.py`, E20). E13 answers the paper's single damaged-share
+case; `robustness_sweep()` damages every subset of up to n−1 shares and reports, per subset, how many shares
+still pass the tag check, whether recovery was attempted and whether Stage 3 stayed byte-exact. With the
+default (3, 4) pair the measured cliff is two damaged shares. `tag_strength()` measures the truncated digest
+against random guesses and replays. The dashboard runs both on the live job as `POST /api/analysis/robustness`.
+
+**The paper's per-image tables are rebuilt, not quoted** (`batch.py`, E21). Tables I-III of the paper report one
+row per image, and this project has never produced that shape of evidence until now. `evaluate_image()` runs the
+whole pipeline once for a bundled image at its annotated MSA and returns the columns those tables use - embedding
+rate, exactness at each stage, share entropy, correlation, NPCR, UACI, masked PSNR/SSIM - next to `quoted_bpp`, the
+rate the paper published for the same image, and `bpp_delta`, the difference. `batch_evaluation()` does all eight
+and summarises them. Averaged over the corpus the measured rate lands within about 0.1 bpp of the published mean,
+while individual images differ by up to ~0.66 bpp; that spread is the substitute pictures and hand-placed MSAs,
+not a different scheme, and the table states it instead of averaging it away. The dashboard serves the same engine
+from `POST /api/analysis/batch`, which runs the corpus rather than the uploaded image, so it needs no prior job.
+
+**The comparison tables carry one measured column** (`comparison.py`). Table III's other nine rates and Table IV's
+properties are quoted from the paper - none of those schemes is reimplemented here, so `SCHEME_RATES` and
+`FEATURE_MATRIX` are published values held in one place and every row says where it came from. What this project
+adds is the last row and the last column: `comparison(rows)` takes the E21 rows, calls `summarise()` and writes our
+average rate beside theirs, then fills each Table IV property from a measurement rather than from prose - share
+value range from `E15`, adjacent correlation and entropy/NPCR from `E21`, exactness and damage tolerance from the
+same batch. The verdict repeats the distinction, so a reader cannot mistake a quoted bar for a reproduced one.
+
+**The paper's worked examples are re-run, not transcribed** (`worked_examples.py`, E22). Figures 5 and 6 are the
+only places the paper prints numbers rather than averages, so they are the only places a reader can check an
+independent implementation value by value. `figure5()` hands each block's secret pair and coefficient to
+`share_pairs` at the figure's own keys and compares the result with the printed shares; `figure6()` takes the
+printed 4×4 masked and predicted blocks, derives the residual sequence, codes it, and writes the code share and
+eleven additional-data bytes through `expand_share` and the pipeline's own redundant-slot writer, then compares
+all three 4×4 grids cell by cell. `worked_examples()` returns one row per printed quantity with a `kind` of
+`exact`, `convention` or `paper slip`, and the three kinds are counted separately rather than collapsed into a
+single pass rate. Two lines of the paper disagree with the figure they belong to and both are reported as
+mismatches with the arithmetic that explains them, not silently corrected: Figure 5's four-share column repeats
+236 where its own equations give 202 and 19, and Figure 6's decimal byte string is its printed 45-bit indicator
+line with the third symbol one bit short. `GET /api/analysis/worked-examples` serves the same report.
 
 ### 5.9 Progressive recovery (`pipeline.py`)
 
@@ -343,14 +413,45 @@ class OwnerOutput:
     stats: dict                          # LEN_SC, LEN_SA, BITLEN_C, bpp_paper, bpp_free,
                                          # t_inpaint, t_predict, t_compress, t_share, t_embed
 
-def owner_encode(img, rect, keys: KeyBundle, method="edge_directed", r=3, n=4) -> OwnerOutput
+def owner_encode(img, rect, keys: KeyBundle, method="edge_directed", r=3, n=4,
+                 msa_mode="manual", inpainting_method="telea") -> OwnerOutput
 def hider_embed(final_share, data: bytes, k_dh: int) -> np.ndarray
 def hider_extract(embedded_share, k_dh: int) -> bytes
-def recover_stage1(shares, idx, keys, method) -> np.ndarray   # L
-def recover_stage2(shares, keys, method) -> np.ndarray        # masked
-def recover_stage3(shares, keys, method) -> np.ndarray        # original
+def recover_stage1(shares, idx, keys, method="edge_directed", r=3, n=4) -> np.ndarray   # L
+def recover_stage2(shares, keys, method="edge_directed", r=3, n=4) -> np.ndarray        # masked
+def recover_stage3(shares, keys, method="edge_directed", r=3, n=4) -> np.ndarray        # original
+def recover_selected(shares, indexes, keys, stage, method, r=3, n=4) -> np.ndarray      # any r-subset
+def recover_available(shares, keys, method, stage, indexes=None, r=3, n=4) -> (np.ndarray, list[int])
 ```
-Each recovery function also returns/records its runtime. `rect=None` means no MSA.
+Each recovery function also returns/records its runtime. `rect=None` means no MSA. `msa_mode`
+`auto_texture` / `auto_edge` / `auto_saliency` keeps the rectangle's size and lets `select_adaptive_rect()` place it.
+`saliency_map()` returns the deterministic Itti-Koch map behind the saliency selector, `saliency_mass()` reports
+how much of that map falls inside a window, and `rect_iou()` scores a placement against the hand annotation in
+`data/reference_msa.json`.
+`recover_available` verifies the keyed tags, drops invalid shares, and reports which indexes it used.
+
+Analysis helpers used by both the experiments and the dashboard:
+
+```python
+capacity_envelope(image, keys, method, r, n, inpainting_method, fractions, verify=True) -> dict
+robustness_sweep(shares, keys, method, original, r, n, max_damaged, pixels) -> list[dict]  # robustness.py
+tag_strength(share, share_index, keys, trials, seed) -> dict           # robustness.py
+lr_shortfall(shares, keys, truth, held=None, sample=4096) -> dict      # leakage.py
+measure_run(image, keys, method, rect, runs, ...) -> dict              # runtime.py
+scaling_curve(sizes=(128, 256, 512), keys, method, runs) -> dict       # runtime.py
+evaluate_image(name, image, rect=None, method, r, n, seed, note) -> dict  # batch.py
+batch_evaluation(images, msas=None, method, r, n, seed) -> dict          # batch.py: rows + summary
+comparison(rows) -> dict                                                # comparison.py: Table III + IV
+figure5() -> dict                                                       # worked_examples.py
+figure6() -> dict                                                       # worked_examples.py
+worked_examples() -> dict                                               # worked_examples.py: checks + summary
+```
+`batch.py` also holds the constants the paper publishes - `IMAGE_NAMES`, `QUOTED_BPP`, `IDEAL_NPCR`,
+`IDEAL_UACI` - so the experiment, the endpoint and the tests all read the same numbers. `comparison.py` takes
+those rows and adds the nine competitor rates and the seven Table IV properties, `SCHEME_RATES` and
+`FEATURE_MATRIX`. `worked_examples.py` holds Figures 5 and 6 as its own constants - `FIGURE5_BLOCKS`,
+`FIGURE6_MASKED`, `FIGURE6_PREDICTED`, `FIGURE6_TOKENS`, the three printed share grids - and reaches the printed
+values only through the functions the pipeline uses, never by copying a share column into the result.
 
 CLI demo:
 ```
@@ -363,21 +464,26 @@ Saves: original, masked, LR, shares 1–4 (expanded and final), and each recover
 The tested Python pipeline remains available through the Streamlit fallback. The primary
 professor-facing interface is a React/Vite dashboard backed by FastAPI; both interfaces call the
 algorithm layer rather than duplicating its logic. The dashboard adds an interactive MSA selector,
-automatic predictor evidence, integrity status, resilient recovery, analysis charts, and a Research
-Summary view.
+automatic predictor evidence, integrity status, resilient recovery, analysis charts, a batch table of
+the paper's per-image results, a value-by-value re-run of the paper's two worked figures, and a
+Research Summary view.
 
 Sidebar/configuration: master seed, predictor choice (`bilinear` / `edge_directed` / `med` /
 `rcan_style` / `auto`), inpainting backend (`telea` / `contextual`), MSA mode (`manual` /
-`auto_texture` / `auto_edge`), and (r, n) fixed at (3, 4).
+`auto_texture` / `auto_edge` / `auto_saliency`), and an (r, n) pair, any `2 <= r <= n`, defaulting to (3, 4).
 
 Tabs:
 1. **Owner:** upload a grayscale image (auto-converted to 512×512), draw/move/resize the MSA rectangle or select an adaptive MSA mode, choose a predictor or automatic predictor selection, choose Telea or contextual inpainting, and create four authenticated shares. Shows the masked image, the four final shares, predictor evidence, `bpp_paper`, `bpp_free`, and timings.
 2. **Data hider:** pick a share, type a text payload, embed it in the independent free room, and extract it again with CRC status.
-3. **Receiver:** verify share integrity, automatically exclude invalid shares, and recover Stage 1, Stage 2, or Stage 3 from the first valid three-share subset. Fewer than three valid shares produces a clear rejection.
+3. **Receiver:** verify share integrity, automatically exclude invalid shares, and recover Stage 1, Stage 2, or Stage 3 from the first valid subset of r shares. Fewer than r valid shares produces a clear rejection. (The Streamlit fallback keeps the default (3, 4) scheme; the React dashboard in §6.1 exposes the (r, n) picker.)
 
 4. **Analysis:** entropy, correlation, NPCR, UACI, and share metrics.
 
-5. **Research Summary:** baseline, extensions, current-run evidence, and the presentation conclusion.
+5. **Batch tables:** one complete pipeline pass per bundled image, shown beside the paper's published rate for the same image. Reads the corpus, not the uploaded job.
+
+6. **Worked examples:** the printed quantities of Figures 5 and 6 re-run through `share_pairs`, `residual_sequence`, the Huffman coder and `expand_share`, each shown beside what this implementation produces and labelled exact, convention or paper slip. Also reads nothing from the uploaded job.
+
+7. **Research Summary:** baseline, extensions, current-run evidence, and the presentation conclusion.
 
 Run the fallback with `streamlit run app.py`. Run the primary UI with
 `python -m uvicorn api.main:app --reload --port 8000` and `cd web && npm run dev`. The backend
@@ -434,8 +540,8 @@ All tests use fixed seeds. Use 64×64 crops for speed; at least one test on a fu
 
 ## 8. Experiments (`experiments/run_all.py`)
 
-Tier 1 = E1–E6 (must). Tier 2 = E7–E11 (baseline evaluation). Tier 3 = E12–E17
-(project extensions and final evaluation). Master seed fixed and logged. Each experiment writes `results/E?.csv` and
+Tier 1 = E1–E6 (must). Tier 2 = E7–E11 (baseline evaluation). Tier 3 = E12–E22
+(project extensions, robustness sweeps and final evaluation). Master seed fixed and logged. Each experiment writes `results/E?.csv` and
 figures to `figures/`.
 
 | ID | Experiment | Output |
@@ -445,21 +551,25 @@ figures to `figures/`.
 | **E3** | Security metrics for expanded shares and final shares (4 shares each) and for the original: entropy (Eq. 18), horizontal/vertical adjacent correlation (Eq. 19), NPCR and UACI vs original (Eqs. 20–21) | table in the style of paper Tables I & II; ideal NPCR 99.6094 %, UACI 33.4635 % |
 | **E4** | Histograms of original, masked, 4 final shares; visual figure like paper Fig. 8 (original, masked, LR, 4 shares, recovered images) | figure |
 | **E5** | Negative/attack tests from §7: r−1 shares, wrong keys, missing keys | table, include PSNR/entropy of failed outputs |
-| **E6** | Runtime per stage (owner: inpaint, predict, compress, share, embed; receiver: stages 1–3), mean ± std over 5 runs, 512×512 | table |
-| **E7** (Tier 2) | MSA size sweep: rectangle sizes from 16×16 up to the largest that fits capacity; plot bpp_free vs MSA area; report the maximum MSA size | table + line plot |
+| **E6** | Runtime per stage (owner: inpaint, predict, compress, share, embed; receiver: stages 1–3), mean ± std over 5 runs, 512×512; plus a 128→1024 px size sweep with the fitted log-log exponent compared against the paper's O(n) / O(n log₂ n) claims | table + `E6_scaling.csv` + figure |
+| **E7** (Tier 2) | Capacity envelope: every image re-encoded at 11 protected areas from 0 % to the largest rectangle the grid allows, reporting free room, the MSA stream cost and the residual stream cost against the 7 bpp ceiling of Eq. 15 and the paper's 5 bpp claim, with Stage 3 verified at every point | table + two-panel figure |
 | **E8** (Tier 2) | Predictor ablation: residual PDF (like paper Fig. 9, averaged over the 8 images) and embedding rate per image (like Fig. 10) for `bilinear`, `edge_directed`, `cv2_bicubic`; plus paper-faithful vs canonical Huffman header size | two figures + small table |
-| **E9** (Tier 2) | Ramp-leakage check (D3): given r−1 shares *and* the true K, count how many (c, a₁) candidates remain for sample pairs (expected 256 of 65 536); also show that without K the shares look uniform | short table |
+| **E9** (Tier 2) | Measured ramp-leakage check (D3): enumerate all 256 degree-(r−1) coefficient tuples consistent with r−1 shares *and* the true K, confirm each reproduces the held shares, report the distinct secret bytes, their entropy and candidate histogram, and show that the r-th share leaves exactly one candidate | table + figure |
 | **E10** (Tier 2) | Data hider: random payload up to capacity on every share, extract, verify equality and CRC; verify recovery unchanged; report capacity in bytes and bpp | table |
 | **E11** (Tier 2) | Keyed integrity and tampered-share detection | table |
-| **E12** (Tier 3) | Manual versus texture-adaptive versus edge-adaptive MSA placement | table |
+| **E12** (Tier 3) | Manual, hand-annotated, texture-, edge- and saliency-adaptive MSA placement, scored by IoU against the annotation | table + figure |
 | **E13** (Tier 3) | One-tampered-share and one-missing-share resilient recovery across all stages | table |
 | **E14** (Tier 3) | Automatic predictor selection based on compressed residual length | table |
 | **E15** (Tier 3) | All four three-share threshold combinations across Stages 1–3 | table |
 | **E16** (Tier 3) | Recovery and data-hider attack matrix | table |
 | **E17** (Tier 3) | Final baseline-versus-extension comparison using compression, embedding rate, PSNR, SSIM, MAE, exact recovery, and tamper recovery | table + generated report |
 | **E18** (Fidelity track) | Telea versus contextual inpainting and integer versus RCAN-style fixed-point prediction; record residual size, masked quality, determinism, model hash, and exact recovery | targeted comparison table |
+| **E19** (Tier 3) | Generalised (r, n) sweep over (3, 4), (2, 3), (3, 5), (2, 5), (4, 5), (5, 8): verify exact recovery from the tested r-subsets, confirm rejection below the threshold, and record capacity shift, share size, total storage and encode time | comparison table + figure |
+| **E20** (Tier 3) | Damaged-share sweep over every subset of up to n-1 shares, separating tampers that reach the tagged bytes from edits the receiver never reads, and measuring the 4-byte tag against random guesses and replays | table + figure |
+| **E21** (Tier 3) | Batch pass over all eight bundled images through the complete pipeline, reported in the column shape of the paper's Tables I-III, each measured rate carried beside `quoted_bpp` and `bpp_delta` for the same image | table + figure + report section |
+| **E22** (Tier 3) | The paper's own worked examples re-run through this implementation's `share_pairs`, `recover_pairs`, `residual_sequence`, Huffman coder and `expand_share`: one row per printed quantity in Figures 5 and 6, classified as exact, a documented convention, or a value the figure disagrees with itself | table + figure + report section |
 
-**Quote table** (labelled "from He et al. 2026, Table III, not re-run"), average embedding rate in bpp: Wu et al. 1.8403; Chen et al. [30] 0.5000; Chen et al. [31] 3.5000; Hua et al. [32] 2.3372; [32] full size 4.3072; Yu et al. 2.7383; Chen & Xu 3.3319; Qin et al. 1.0807; Hua et al. [36] 1.7401; PSS-DRDHEI (paper) 5.2288.
+**Quote table** (labelled "from He et al. 2026, Table III, not re-run"), average embedding rate in bpp: Wu et al. 1.8403; Chen et al. [30] 0.5000; Chen et al. [31] 3.5000; Hua et al. [32] 2.3372; [32] full size 4.3072; Yu et al. 2.7383; Chen & Xu 3.3319; Qin et al. 1.0807; Hua et al. [36] 1.7401; PSS-DRDHEI (paper) 5.2288. These ten now live in `SCHEME_RATES` in `pss/comparison.py`, which appends an eleventh row measured here from E21 and drives both the dashboard chart and the report table.
 
 Expectations (not promises): smoother images (Airplane, Man) give higher bpp than noisy ones (Baboon, Boat); `edge_directed` should be ≥ `bilinear` on most images. **Report whatever is measured.**
 

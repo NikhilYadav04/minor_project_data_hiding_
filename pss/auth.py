@@ -11,7 +11,13 @@ from .embed import extract_core, extract_shared, set_auth_tag
 from .exceptions import InvalidShareError
 
 
-def _auth_message(share: np.ndarray, share_index: int) -> bytes:
+def auth_message(share: np.ndarray, share_index: int) -> bytes:
+    """Everything the integrity tag actually covers.
+
+    The tag is computed over the header plus the extracted LR, code and MSA streams - the bytes the
+    receiver will use - not over the raw share pixels. A modification outside this message cannot
+    change any recovered value, which is why the robustness sweep distinguishes the two cases.
+    """
     s_c, s_a, info = extract_core(share)
     lr = extract_shared(np.asarray(share, dtype=np.uint8))
     return b"PSS-AUTH-v1" + struct.pack(">I", int(share_index)) + struct.pack(">III", info["LEN_SC"], info["LEN_SA"], info["BITLEN_C"]) + lr.tobytes() + s_c.tobytes() + s_a.tobytes()
@@ -19,7 +25,7 @@ def _auth_message(share: np.ndarray, share_index: int) -> bytes:
 
 def auth_tag(share: np.ndarray, share_index: int, auth_key: int) -> int:
     key = struct.pack(">Q", int(auth_key) & 0xFFFFFFFFFFFFFFFF)
-    digest = hashlib.blake2s(_auth_message(share, share_index), key=key, digest_size=4).digest()
+    digest = hashlib.blake2s(auth_message(share, share_index), key=key, digest_size=4).digest()
     return struct.unpack(">I", digest)[0]
 
 

@@ -64,4 +64,5 @@ $RECYCLE.BIN/
 # Temporary experiment/demo outputs
 demo_input.png
 out/
+verify_out/
 scratch/

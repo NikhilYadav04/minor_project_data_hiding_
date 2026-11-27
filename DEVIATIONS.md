@@ -16,10 +16,15 @@ paper. The following decisions are intentional:
 6. The supplied paper discrepancies D1-D7 are observations for the report, not silently corrected
    claims about the original publication.
 
-7. The project extension adds `manual`, `auto_texture`, and `auto_edge` MSA placement.
+7. The project extension adds `manual`, `auto_texture`, `auto_edge`, and `auto_saliency` MSA placement.
    Adaptive modes keep the requested rectangle dimensions and select the highest-scoring fixed-size
-   window using local variance or Sobel gradient magnitude; they are an experimental heuristic, not
-   a claim about the paper's original MSA selector.
+   window using local variance, Sobel gradient magnitude, or a deterministic Itti-Koch centre-surround
+   saliency map; they are an experimental heuristic, not a claim about the paper's original MSA
+   selector, which Section III-A cuts by hand. E12 scores each automatic window against a
+   hand annotation in `data/reference_msa.json` and reports that saliency maximises its own proxy
+   (1.8x more of the map's mass than the annotated box) while overlapping the human choice on none of
+   the eight images. Salient is not the same as sensitive, so the dashboard shows the map and the
+   owner confirms the box.
 8. The project extension changes the compressed-code and MSA payload sharing from 4-of-4 to 3-of-4
    threshold sharing. This preserves the `(3, 4)` recovery contract and enables masked/original
    recovery after one missing or tampered share. The strict legacy recovery functions still require
@@ -46,3 +51,56 @@ paper. The following decisions are intentional:
     backends. The RCAN-style backend records a stable artifact hash and uses the five-group,
     five-block configuration described in the paper's architecture section; it is not trained
     RCAN and must be labelled accordingly.
+
+15. The project generalises the threshold from the paper's fixed `(3, 4)` to any `(r, n)` with
+    `2 <= r <= n`. Evaluation keys are drawn per share count so that `x_i = K + i` stays nonzero and
+    pairwise distinct, which is the paper's own convention stated in its Section IV-C. The paper's
+    experiments remain at `(3, 4)`; E19 measures the generalised schemes and shows that share
+    geometry, pair count and free embedding room are unchanged, so `n` costs only storage and `r`
+    costs only interpolation degree.
+16. The hosted `/api/owner/encode` endpoint caps `n` at 32 shares because each job keeps every
+    final share in memory. The library has no such cap and allows the field's full `n <= 255`.
+
+17. The integrity tag is a keyed BLAKE2s digest truncated to **4 bytes** (`digest_size=4` in
+    `pss/auth.py`), stored in the share header's reserved field. E20 measures what that buys:
+    `65536` random tags (2048 per share, all 32 shares) were accepted `0` times, matching the
+    1-in-2^32 chance, and a tag replayed onto a tampered share was always rejected. It is not a
+    strong MAC — a chosen-message collision needs only about 2^16 attempts, so production use
+    should widen the digest to 8 bytes or switch to HMAC. E20 also separates tampers by whether
+    they reach the bytes the tag covers (header, LR preview and both streams): all
+    `147` in-scope tampers were detected, and the `77` that slipped through edited pixels the
+    receiver never reads, where Stage 3 stayed byte-exact.
+
+18. E21 rebuilds the paper's per-image tables (Tables I-III) over the eight bundled substitutes and
+    puts the measured rate beside `quoted_bpp`, the rate the paper published for the same image. Those
+    quoted values now live in one place, `QUOTED_BPP` in `pss/batch.py`, which `experiments/run_all.py`,
+    `/api/analysis/batch` and the tests all import, so a table cannot disagree with itself. The
+    substitution is the honest limit of the comparison: the images are public samples, not the paper's,
+    and the MSA rectangles are hand-annotated in `data/reference_msa.json`, so per-image gaps of a few
+    tenths of a bpp are expected. Averaged over the corpus the measured rate came out within about
+    0.1 bpp of the paper's 5.2288 bpp; the paper's numbers remain quoted values, not re-runs of the
+    paper's own code.
+
+19. The scheme comparison in `pss/comparison.py` is a **one-sided table**. Nine of its eleven embedding
+    rates are the averages the paper prints in Table III; none of those schemes is implemented here, so
+    they were not re-run and could not be if a reviewer asked. Only "This implementation" is measured,
+    from the same E21 rows as the batch table, and the chart, the report and the API verdict each say so
+    rather than letting a quoted bar look like a reproduced one. Table IV's seven properties are the
+    paper's own prose from Section IV-F condensed to one line each, and the column next to them is what
+    this corpus actually measured - so the property rows are the paper's claims and the last column is
+    our evidence, never a restatement of the claim in different words.
+
+20. `pss/worked_examples.py` re-runs Figures 5 and 6 through this project's own sharing, residual,
+    Huffman and expansion code, and reports **three printed values that do not come out the same**. Two
+    are in Figure 5's "Four shares" column, whose top cell repeats 236 for shares 2 and 4 where the
+    equations printed beside the same figure give 202 and 19; `share_pairs` evaluates those equations and
+    so disagrees with the column rather than with the arithmetic. The third is Figure 6's decimal byte
+    string: the indicator line printed above it is 45 bits and packs to `162 56 167 210 139 0`, while the
+    bytes the figure shows, `162 49 79 165 22 0`, are that same stream with the third symbol written as
+    `0011` instead of `00111`. Nothing here is corrected, rounded or quietly re-derived - the mismatches
+    are kept as rows in `results/E22.csv`, drawn in `figures/E22_worked_examples.png`, and shown in the
+    dashboard with the arithmetic that explains each one, because a reproduction that reports only the
+    values that agreed is not a reproduction. The ordering of the residual sequence is a deliberate
+    difference too: the figure reads its 4×4 row-major and this project reads it block-major, which
+    carries the same twelve symbols to the coder and so cannot change the compressed length, and that
+    row is classified as a convention rather than as a disagreement.

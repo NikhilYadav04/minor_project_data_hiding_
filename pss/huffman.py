@@ -154,6 +154,9 @@ def decompress_residuals(bits, count: int) -> np.ndarray:
     decoded = []
     code = 0
     length = 0
+    # Lengths are fixed once the table is read; re-scanning them per bit made
+    # decoding cost grow with the alphabet as well as the symbol count.
+    max_length = max(lengths.values())
     while len(decoded) < count:
         if position >= len(stream):
             raise ValueError("truncated Huffman payload")
@@ -165,6 +168,6 @@ def decompress_residuals(bits, count: int) -> np.ndarray:
             decoded.append(symbol)
             code = 0
             length = 0
-        elif length > max(lengths.values()):
+        elif length > max_length:
             raise ValueError("invalid Huffman code")
     return np.asarray(decoded, dtype=np.int32)

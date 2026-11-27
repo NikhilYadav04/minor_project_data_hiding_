@@ -5,25 +5,174 @@
 ## Configuration summary
 
 - Images: 8 bundled public substitutes
-- Threshold: 3-of-4
+- Threshold: (3, 4) for E1-E18; E19 sweeps (2, 3), (3, 5), (2, 5), (4, 5) and (5, 8)
 - Predictor candidates: bilinear, edge-directed, MED, RCAN-style fixed-point
 - Inpainting backends: Telea baseline and contextual multi-scale fallback
-- Adaptive MSA modes: texture and edge
-- Extension experiments: E12-E18
+- Adaptive MSA modes: texture, edge and Itti-Koch saliency, scored against a hand annotation
+- Extension experiments: E12-E22
 
 ## Baseline versus extensions
 
 | configuration | mean_bpp_free | mean_masked_psnr | mean_masked_ssim | mean_masked_mae | mean_msa_mae | stage1_all_exact | stage2_all_exact | stage3_all_exact | tamper_all_exact |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| adaptive_edge_med | 5.5178 | 38.7426 | 0.9932 | 0.2905 | 31.7285 | True | True | True | True |
-| adaptive_texture_med | 5.5122 | 39.3572 | 0.9958 | 0.2134 | 23.3138 | True | True | True | True |
-| baseline_manual_med | 5.5103 | 45.1507 | 0.9969 | 0.1421 | 15.5171 | True | True | True | True |
-| final_adaptive_auto | 5.6862 | 39.3572 | 0.9958 | 0.2134 | 23.3138 | True | True | True | True |
-| manual_auto_predictor | 5.6835 | 45.1507 | 0.9969 | 0.1421 | 15.5171 | True | True | True | True |
+| adaptive_edge_med | 5.3290 | 34.6325 | 0.9926 | 0.3526 | 38.5107 | True | True | True | True |
+| adaptive_saliency_med | 5.3261 | 32.6314 | 0.9931 | 0.4333 | 47.3321 | True | True | True | True |
+| adaptive_texture_med | 5.3225 | 35.2697 | 0.9953 | 0.2758 | 30.1285 | True | True | True | True |
+| baseline_manual_med | 5.3210 | 41.6480 | 0.9965 | 0.1817 | 19.8509 | True | True | True | True |
+| final_adaptive_auto | 5.5168 | 35.2697 | 0.9953 | 0.2758 | 30.1285 | True | True | True | True |
+| manual_auto_predictor | 5.5147 | 41.6480 | 0.9965 | 0.1817 | 19.8509 | True | True | True | True |
+
+## Generalised (r, n) thresholds
+
+| scheme | subsets_per_image | subsets_tested | subsets_exact | all_shares_exact | below_threshold_rejected | bpp_free | bpp_free_vs_3_4 | total_storage_kb |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| (3, 4) | 4 | 32 | 32 | True | True | 5.5151 | 0.0000 | 1024.0000 |
+| (2, 3) | 3 | 24 | 24 | True | True | 5.5151 | 0.0000 | 768.0000 |
+| (3, 5) | 10 | 80 | 80 | True | True | 5.5151 | 0.0000 | 1280.0000 |
+| (2, 5) | 10 | 80 | 80 | True | True | 5.5151 | 0.0000 | 1280.0000 |
+| (4, 5) | 5 | 40 | 40 | True | True | 5.5151 | 0.0000 | 1280.0000 |
+| (5, 8) | 56 | 32 | 32 | True | True | 5.5151 | 0.0000 | 2048.0000 |
+
+## Capacity envelope against the Eq. 15 ceiling
+
+| protected_percent | images | bpp_free | msa_cost_bpp | code_cost_bpp | bpp_paper_peak | all_exact |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.0000 | 8 | 5.5151 | 0.0000 | 1.4842 | 5.8851 | True |
+| 0.5000 | 8 | 5.4944 | 0.0203 | 1.4846 | 5.8651 | True |
+| 2.0000 | 8 | 5.4373 | 0.0803 | 1.4817 | 5.8065 | True |
+| 5.0000 | 8 | 5.3231 | 0.2009 | 1.4753 | 5.6894 | True |
+| 10.0000 | 8 | 5.1396 | 0.4019 | 1.4577 | 5.5049 | True |
+| 20.0000 | 8 | 4.7809 | 0.8033 | 1.4150 | 5.1100 | True |
+| 35.0000 | 8 | 4.2618 | 1.4041 | 1.3334 | 4.5297 | True |
+| 50.0000 | 8 | 3.7742 | 2.0010 | 1.2241 | 3.9751 | True |
+| 70.0000 | 8 | 3.1078 | 2.8071 | 1.0843 | 3.2971 | True |
+| 85.0000 | 8 | 2.5907 | 3.4070 | 1.0016 | 2.7028 | True |
+| 96.5000 | 8 | 2.2269 | 3.8607 | 0.9116 | 2.2419 | True |
+
+Averaged over the eight images, free room stays at or above the paper's 5 bpp mark until the MSA covers 10.0% of the image. Beyond that the owner is trading capacity for coverage, and the floor is 2.2046 bpp with every configuration still recovering exactly.
+
+## Automatic MSA placement against a hand annotation
+
+| mode | images | mean_iou_vs_human | images_agreeing | mean_saliency_mass | mean_select_ms | mean_bpp_free | all_exact |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| manual | 8 | 0.0717 | 1 | 0.0110 | 0.0000 | 5.3210 | True |
+| auto_texture | 8 | 0.0000 | 0 | 0.0220 | 6.7612 | 5.3225 | True |
+| auto_edge | 8 | 0.0724 | 1 | 0.0267 | 6.3644 | 5.3290 | True |
+| auto_saliency | 8 | 0.0666 | 0 | 0.0296 | 16.8981 | 5.3261 | True |
+| human_reference | 8 | 1.0000 | 8 | 0.0164 | 0.0000 | 5.3242 | True |
+
+Every row protects the same 2400-pixel window, so capacity is held constant and only the placement changes. The saliency selector does what it is built to do - it captures 1.8x more of each image's total saliency than the hand-annotated box does - but it overlaps the region a person would choose on only 0 of 8 images (mean IoU 0.067, best 0.304). Salient is not sensitive: the rule optimises a visual proxy for importance, and the owner still has to confirm the box.
+
+## Robustness beyond one bad share
+
+| damaged_shares | subsets | mean_valid_shares | exact_recoveries | threshold_refusals | in_scope_tampers | in_scope_missed | out_of_scope_tampers | clean_shares_rejected |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | 8 | 4.0000 | 8 | 0 | 0 | 0 | 0 | 0 |
+| 1 | 32 | 3.3438 | 32 | 0 | 21 | 0 | 11 | 0 |
+| 2 | 48 | 2.6875 | 30 | 18 | 63 | 0 | 33 | 0 |
+| 3 | 32 | 2.0312 | 6 | 26 | 63 | 0 | 33 | 0 |
+
+Damaging 2 shares is where recovery stops: only 4 survive and the threshold needs 3. Across 120 subsets, 147 tampers reached the bytes the tag covers and 0 of them slipped through, while 77 tampers edited pixels the receiver never reads - the tag guards the extracted content, not the raw share, and recovery stayed byte-exact in every one of those cases.
+
+Disclosure: the integrity tag is a keyed BLAKE2s digest truncated to 32 bits. A blind guess succeeded 0 times in 65536 trials, matching the 1-in-4294967296 chance, and a tag replayed from the untouched share was always rejected. That stops accidental edits and honest receivers, not an attacker who can query the tagger: a chosen-message collision needs only about 65536 attempts. Production use should widen `digest_size` in `pss/auth.py` to 8 bytes or move to an HMAC.
+
+## Every image, in the shape of the paper's tables
+
+| image | bpp_paper | quoted_bpp | bpp_delta | above_paper_claim | stage1_exact | stage2_exact | stage3_exact | tampered_recovery_exact |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| airplane | 5.1654 | 5.4867 | -0.3213 | True | True | True | True | True |
+| baboon | 5.3591 | 5.1466 | 0.2125 | True | True | True | True | True |
+| boat | 5.7065 | 5.0487 | 0.6578 | True | True | True | True | True |
+| couple | 5.1693 | 5.1721 | -0.0028 | True | True | True | True | True |
+| elaine | 5.1765 | 5.1708 | 0.0057 | True | True | True | True | True |
+| man | 5.0586 | 5.4330 | -0.3744 | True | True | True | True | True |
+| peppers | 5.2117 | 5.0868 | 0.1249 | True | True | True | True | True |
+| sailboat | 5.7526 | 5.2857 | 0.4669 | True | True | True | True | True |
+
+| image | share_entropy | horizontal_correlation | vertical_correlation | npcr | uaci | masked_psnr | masked_ssim | encode_ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| airplane | 7.9993 | 0.0155 | 0.0093 | 99.6154 | 33.4184 | 34.8793 | 0.9942 | 221.9100 |
+| baboon | 7.9992 | 0.0056 | 0.0054 | 99.6092 | 26.7502 | 39.6862 | 0.9962 | 205.3500 |
+| boat | 7.9993 | 0.0120 | 0.0144 | 99.6111 | 33.2738 | 44.1487 | 0.9971 | 199.4700 |
+| couple | 7.9993 | 0.0062 | 0.0074 | 99.6032 | 33.9778 | 38.1139 | 0.9943 | 224.8800 |
+| elaine | 7.9993 | 0.0069 | 0.0117 | 99.6161 | 30.7418 | 39.5033 | 0.9929 | 218.5400 |
+| man | 7.9993 | 0.0136 | 0.0061 | 99.6083 | 36.1860 | 34.8411 | 0.9937 | 227.9800 |
+| peppers | 7.9993 | 0.0122 | 0.0095 | 99.6129 | 30.9906 | 32.3400 | 0.9923 | 215.7400 |
+| sailboat | 7.9993 | 0.0084 | 0.0085 | 99.6080 | 25.7295 | 42.3688 | 0.9973 | 177.4600 |
+
+Across the 8 bundled substitutes the measured rate averaged 5.3250 bpp against the paper's quoted 5.2288 bpp - a mean absolute per-image gap of 0.2708 bpp, closest image 0.0028 bpp away and furthest 0.6578 bpp. Every image recovered byte for byte at all three stages, and again after one of its shares had a tagged byte damaged, with 8 of 8 still above the paper's 5 bpp mark. Share entropy averaged 7.9993 bits of the ideal 8, NPCR 99.6105 % against the 99.6094 % ideal and UACI 31.3835 % against 33.4635 %.
+
+The per-image gaps are not arithmetic errors. These are substitute photographs, the annotated MSA window is a fixed 60x40 box rather than the paper's own cut, and the residual length that sets the rate depends on both. What the table tests is whether an independent implementation lands in the same regime on every image at once.
+
+## Where this sits among the schemes the paper compares
+
+| scheme | average_bpp | source |
+| --- | --- | --- |
+| Wu et al. [29] | 1.8403 | paper Table III |
+| Chen et al. [30] | 0.5000 | paper Table III |
+| Chen et al. [31] | 3.5000 | paper Table III |
+| Hua et al. [32] | 2.3372 | paper Table III |
+| Hua et al. [32], full size | 4.3072 | paper Table III |
+| Yu et al. [33] | 2.7383 | paper Table III |
+| Chen & Xu [34] | 3.3319 | paper Table III |
+| Qin et al. [35] | 1.0807 | paper Table III |
+| Hua et al. [36] | 1.7401 | paper Table III |
+| PSS-DRDHEI (paper) | 5.2288 | paper Table III |
+| This implementation | 5.3250 | E21, 8 images measured |
+
+| table_iv_property | paper_reports | this_implementation | measured_here | evidence |
+| --- | --- | --- | --- | --- |
+| Sharing domain | Shamir's polynomial over GF(p), so share values stop at 250 and overflow pixels need preprocessing plus a location map. | Shamir over GF(2^8), so a share byte is a full byte and no location map exists anywhere in the header. | share bytes span 0 to 255, so no value has to be reserved for overflow | E3, E15, E21 |
+| Relation inside a pair or block | Pixel pairs and blocks stay correlated after encryption, which the paper calls a security weakness. | The image is shrunk before sharing and expanded after, so adjacent share pixels carry unrelated stream bytes. | mean absolute adjacent correlation 0.0191 over both directions | E3, E21 |
+| Randomness of the shares | Confirmed by entropy and differential analysis on the paper's own shares. | Measured on the shares this implementation produced, against the ideal values of Eqs. 20 and 21. | entropy 7.9993 bits, NPCR 99.6105 % against the 99.6094 % ideal | E3, E21 |
+| Average embedding rate | The paper reports 5.2288 bpp and is the only scheme above 5 bpp. | Every bundled image run once through the complete pipeline and averaged. | 5.3250 bpp over 8 images | E21 |
+| Original recovered exactly | Total for every scheme except Chen et al. [30]. | Array equality against the original at Stage 3, image by image. | 8 of 8 images exact at Stage 3 | E1, E15, E19, E21 |
+| Progressive recovery | Available in the proposed scheme and in none of the compared ones. | Stage 1 from any r shares, Stage 2 and Stage 3 from the same subset, each verified exactly. | all three stages exact | E1, E15, E21 |
+| Recovery after a damaged share (beyond Table IV) | Not a property the paper's table covers. | Shares are verified before use, an invalid one is dropped, and Stage 3 still returns the original byte for byte. | 8 of 8 damaged shares detected, 8 exact recoveries | E13, E20, E21 |
+
+The paper's Table III averages 5.2288 bpp for the proposed scheme and 4.3072 bpp for its strongest competitor. This implementation measured 5.3250 bpp averaged over 8 images, 0.0962 bpp above the published average. The other schemes' rates are quoted, not re-run; only the last row here is ours.
+
+Only the last row above is measured here. The other averages are read out of the paper's Table III and none of those schemes is reimplemented, and the left-hand columns describe what the paper reports about them in its own Section IV-F. The point of the table is that the published comparison and this implementation agree on where the rate lands - above every competitor and around 5.2 to 5.3 bpp - not that this project re-ran anyone else's code.
+
+## The paper's own worked examples, re-run
+
+| example | quantity | paper_prints | this_implementation | kind |
+| --- | --- | --- | --- | --- |
+| Fig. 5 | block 1 shares of pair (73, 76) | 236 202 53 19 | 236 202 53 19 | exact |
+| Fig. 5 | block 2 shares of pair (77, 78) | 97 151 38 208 | 97 151 38 208 | exact |
+| Fig. 5 | four-share column, share 2 | 236 151 | 202 151 | paper slip |
+| Fig. 5 | four-share column, share 4 | 236 208 | 19 208 | paper slip |
+| Fig. 5 | recovery from every 3 of 4 shares | not printed | block 1: 4/4; block 2: 4/4 | exact |
+| Fig. 6 | LR image | 73 76 77 78 | 73 76 77 78 | exact |
+| Fig. 6 | prediction-error sequence | -1 4 -5 4 1 -4 -1 -3 1 0 -2 2 | -1 4 -5 4 1 -4 -1 -3 1 0 -2 2 | exact |
+| Fig. 6 | sequence order this project uses | -1 4 -5 4 1 -4 -1 -3 1 0 -2 2 | -1 -5 4 4 1 -4 -1 1 0 -3 -2 2 | convention |
+| Fig. 6 | compression code | 101 00010 00111 00010 100 1111 101 0010 100 010 110 0000 | 101 00010 00111 00010 100 1111 101 0010 100 010 110 0000 | exact |
+| Fig. 6 | compressed bit length | 45 | 45 | exact |
+| Fig. 6 | decimal byte string | 162 49 79 165 22 0 | 162 56 167 210 139 0 | paper slip |
+| Fig. 6 | byte string with the third indicator as 0011 | 162 49 79 165 22 0 | 162 49 79 165 22 0 | exact |
+| Fig. 6 | encrypted share after 2x4 expansion | 236 17 180 212 104 254 183 22 97 58 136 115 20 233 84 174 | 236 17 180 212 104 254 183 22 97 58 136 115 20 233 84 174 | exact |
+| Fig. 6 | final share with the code share | 236 76 132 234 104 254 183 22 97 58 136 115 20 233 84 174 | 236 76 132 234 104 254 183 22 97 58 136 115 20 233 84 174 | exact |
+| Fig. 6 | embedded share with the additional data | 236 76 132 234 199 12 243 115 97 44 187 143 248 9 82 78 | 236 76 132 234 199 12 243 115 97 44 187 143 248 9 82 78 | exact |
+| Fig. 6 | Eq. 15 capacity of a 4x4 share | 14 slots, all 14 used | 14 slots, 14 used | exact |
+| Fig. 6 | masked image rebuilt from LR plus residual | the printed masked image | 73 75 76 76 70 79 75 69 77 76 78 70 77 77 74 78 | exact |
+| Fig. 6 | this project's own compressed stream | 45 payload bits | 1610 bits | convention |
+
+13 of 18 printed quantities in Figures 5 and 6 reproduce unchanged through this project's own GF(2^8) sharing, residual extraction, Huffman coding and 2x4 expansion, and 2 more differ only by a documented convention. The 3 that do not are the paper's own slips: two cells of Figure 5's four-share column repeat 236 where the figure's equations give 202 and 19, and Figure 6's decimal byte string is its printed 45-bit code with one bit dropped - pack it as 44 bits and all six bytes come out as printed.
+
+Every row above comes out of this project's own code path: `share_pairs` for the Galois evaluation, `residual_sequence` for the block-first drop, the figure's own indicator table for the 45-bit line, and `expand_share` plus the same redundant-slot writer the pipeline uses for all three 4x4 grids. The convention rows are not disagreements - this project orders the residual block-major rather than row-major, which costs nothing in compressed length, and its Huffman stream carries the code table so a decoder needs no side channel.
 
 ## Interpretation
 
 - Stage 1, Stage 2, and Stage 3 exactness are checked by array equality.
+- E7 re-encodes every image at eleven protected areas and reports where the free room, the MSA stream and the residual stream sit relative to the 7 bpp ceiling.
+- E12 places the MSA automatically from texture, edges or an Itti-Koch saliency map and scores every placement against a hand annotation with IoU.
+- E20 damages every subset of up to n-1 shares, so the point where the surviving clean shares fall below the threshold is measured, and it states the 32-bit tag's real strength instead of assuming it is secure.
+- E21 runs every image once through the whole pipeline and prints the columns in the paper's table shape, with the published rates beside the measured ones rather than quoted in prose.
+- E21 also places this implementation's measured average inside the paper's Table III comparison and restates each Table IV property with the experiment that backs our column.
+- E22 re-runs the paper's own Figures 5 and 6 through this implementation's sharing, residual, Huffman and expansion code, and names the cells where the figures disagree with their own arithmetic.
+- E6 times every phase and fits the paper's O(n) and O(n log2 n) models to a size sweep.
+- E9 enumerates the coefficient candidates that r-1 shares actually leave, rather than quoting the argument.
+- E19 re-encodes every image under several (r, n) schemes and verifies recovery from the supplied subsets, so the threshold is a measured parameter rather than a fixed 3-of-4.
 - The final adaptive/automatic configuration is compared against fixed manual baselines.
 - One tampered share is excluded and exact recovery is attempted with the remaining valid shares.
 - E16 contains the detailed attack matrix for recovery and data-hider validation.
@@ -31,9 +180,16 @@
 
 ## Verification status
 
-- Python regression suite: 38 passed in the latest local run.
+- Python regression suite: 124 collected at the time this report was written.
 - React/Vite production build: successful; Vite emitted only the existing non-blocking bundle-size advisory.
 - E18 targeted fidelity comparison: generated successfully with exact and deterministic optional-backend checks.
+- E19 generalised thresholds: 288 of 288 tested r-subsets recovered the image exactly, and moving one image away from (3, 4) changed free embedding room by at most 0.000000 bpp.
+- E7 capacity envelope: 88 encodes, 88 of them recovered Stage 3 byte for byte, no configuration exceeded the 7 bpp ceiling (peak 5.8851 bpp), and each protected pixel cost 4.0036 bits of embedding room against Eq. 15's prediction of 4.
+- E12 automatic placement: 40 encodes at a fixed 2400-pixel window, all exactly recoverable; choosing the window cost a mean 16.9 ms for saliency versus 6.8 ms for texture, and saliency agreed with the hand annotation on 0 of 8 images.
+- E20 robustness: 120 damaged-share subsets; of 147 tampers that changed tagged bytes, 0 were missed and 77 edits fell outside the tagged message, where recovery stayed exact. 76 of 76 attempted recoveries were byte-exact, and 65536 random 32-bit tags were accepted 0 times.
+- E21 paper-shaped batch: 8 images ran end to end, 8 recovered exactly at Stage 3, mean measured rate 5.3250 bpp against the paper's quoted 5.2288 bpp (mean absolute per-image gap 0.2708 bpp), and mean NPCR 99.6105 % against the 99.6094 % ideal.
+- E21 scheme comparison: the measured 5.3250 bpp average sits +0.0962 bpp from the paper's quoted 5.2288 bpp and above the strongest competitor's 4.3072 bpp, with 7 Table IV properties carrying a measured cell for this implementation. The competitor rates are quoted, never re-run.
+- E22 worked examples: 13 of 18 printed quantities in the paper's Figures 5 and 6 reproduce unchanged through this project's code, 3 are internal slips in the figures themselves, and 2 are documented differences of convention. All three 4x4 share grids, the 12-symbol residual sequence and the 45-bit indicator line came out cell for cell.
 - The original trained GICA/RCAN weights were not available; E18 therefore reports architecture-inspired deterministic ablations.
 
 ## Reproduce
