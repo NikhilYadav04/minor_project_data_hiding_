@@ -1,0 +1,9 @@
+image,bilinear_bits,edge_directed_bits,med_bits,rcan_bits,selected,bpp_free,exact
+airplane,869354,873134,942579,839204,rcan,5.3616,True
+baboon,676464,715439,841044,656033,rcan,5.711,True
+boat,587588,605491,658884,552872,rcan,5.9077,True
+couple,819306,817291,940524,749939,rcan,5.5319,True
+elaine,819510,858481,936746,806992,rcan,5.4231,True
+man,911201,934289,998580,877161,rcan,5.2892,True
+peppers,793724,813493,918289,725723,rcan,5.5781,True
+sailboat,582156,583004,634746,583800,bilinear,5.8519,True

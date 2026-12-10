@@ -1,0 +1,9 @@
+image,cpu_threads,cpu_1_thread_pixels_differ,gpu_pixels_differ,gpu_max_difference,gpu_receiver
+airplane,2,0,0,0,exact
+baboon,2,0,0,0,exact
+boat,2,0,0,0,exact
+couple,2,0,2,1,stopped by self-check
+elaine,2,0,0,0,exact
+man,2,0,2,1,stopped by self-check
+peppers,2,0,1,1,stopped by self-check
+sailboat,2,0,0,0,exact
