@@ -13,7 +13,7 @@ const hiddenSteps = new Set([4, 5]);
 const showAdvancedAnalysis: boolean = false;
 const visibleSteps = steps.map((name, index) => ({ name, index })).filter((s) => !hiddenSteps.has(s.index));
 const displayNumber = (index: number) => String(visibleSteps.findIndex((s) => s.index === index) + 1).padStart(2, "0");
-  const predictorLabels: Record<Predictor, string> = { edge_directed: "Edge directed", bilinear: "Bilinear", med: "MED", rcan_style: "RCAN-style", auto: "Automatic best" };
+  const predictorLabels: Record<Predictor, string> = { edge_directed: "Edge directed", bilinear: "Bilinear", med: "MED", rcan_style: "RCAN-style", rcan: "RCAN", auto: "Automatic best" };
 const msaLabels: Record<Job["msaMode"], string> = { manual: "Manual", auto_texture: "Adaptive texture", auto_edge: "Adaptive edges", auto_saliency: "Adaptive saliency" };
 const MAX_SHARES = 8;
 

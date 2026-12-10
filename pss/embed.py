@@ -53,7 +53,7 @@ def parse_header(share: np.ndarray) -> dict[str, int]:
     capacity = len(redundant)
     if capacity < HEADER_BYTES:
         raise CapacityError("share has no room for the core header")
-    length_sc, length_sa, bitlen_c, reserved = struct.unpack(">IIII", redundant[:HEADER_BYTES].tobytes())
+    length_sc, length_sa, bitlen_c, reserved, method_id, check = struct.unpack(">IIIIII", redundant[:HEADER_BYTES].tobytes())
     free_offset = HEADER_BYTES + length_sc + length_sa
     if free_offset > capacity:
         raise CapacityError("share header declares payload beyond redundant capacity")
@@ -66,6 +66,8 @@ def parse_header(share: np.ndarray) -> dict[str, int]:
         "LEN_SA": length_sa,
         "BITLEN_C": bitlen_c,
         "reserved": reserved,
+        "METHOD_ID": method_id,
+        "CHECK": check,
         "free_offset": free_offset,
         "capacity": capacity,
         "shape_m": shape[0],
@@ -80,13 +82,14 @@ def set_auth_tag(share: np.ndarray, tag: int) -> np.ndarray:
     return _image_from_blocks(blocks, result.shape)
 
 
-def embed_core(expanded: np.ndarray, s_c: np.ndarray, s_a: np.ndarray, bitlen_c: int) -> np.ndarray:
+def embed_core(expanded: np.ndarray, s_c: np.ndarray, s_a: np.ndarray, bitlen_c: int,
+               method_id: int = 0, check: int = 0) -> np.ndarray:
     result = np.asarray(expanded, dtype=np.uint8).copy()
     blocks = _blocks_from_image(result)
     redundant = blocks[:, 1:].copy().reshape(-1)
     code = np.asarray(s_c, dtype=np.uint8).reshape(-1)
     msa = np.asarray(s_a, dtype=np.uint8).reshape(-1)
-    header = struct.pack(">IIII", len(code), len(msa), int(bitlen_c), 0)
+    header = struct.pack(">IIIIII", len(code), len(msa), int(bitlen_c), 0, int(method_id), int(check))
     payload = np.frombuffer(header, dtype=np.uint8)
     payload = np.concatenate((payload, code, msa))
     if len(payload) > len(redundant):

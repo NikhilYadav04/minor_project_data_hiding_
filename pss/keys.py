@@ -14,6 +14,7 @@ _PURPOSES = {
     "K_sc": 21,
     "K_dh": 22,
     "auth": 23,
+    "check": 24,
     "coef_L": 31,
     "coef_C": 32,
     "coef_A": 33,

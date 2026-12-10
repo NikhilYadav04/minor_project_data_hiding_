@@ -3,9 +3,31 @@ import itertools
 import numpy as np
 import pytest
 
-from pss.exceptions import InsufficientSharesError, InvalidShareError
+import pss.pipeline
+from pss.exceptions import InsufficientSharesError, InvalidShareError, ReconstructionError
 from pss.keys import KeyBundle
 from pss.pipeline import owner_encode, recover_selected, recover_stage1, recover_stage2, recover_stage3
+
+
+def test_receiver_uses_the_predictor_recorded_in_the_shares(image64):
+    keys = KeyBundle(42)
+    output = owner_encode(image64, (8, 8, 12, 12), keys, "bilinear")
+    assert np.array_equal(recover_stage3(output.final_shares, keys, "edge_directed"), image64)
+
+
+def test_self_check_rejects_a_guess_that_differs_from_the_owner(image64, monkeypatch):
+    keys = KeyBundle(42)
+    output = owner_encode(image64, None, keys, "edge_directed")
+    real_predict = pss.pipeline.predict
+
+    def off_by_one(low, method):
+        high = real_predict(low, method).copy()
+        high[1, 1] = high[1, 1] + 1 if high[1, 1] < 128 else high[1, 1] - 1
+        return high
+
+    monkeypatch.setattr(pss.pipeline, "predict", off_by_one)
+    with pytest.raises(ReconstructionError):
+        recover_stage2(output.final_shares, keys)
 
 
 def test_pipeline_all_stages_and_share_combinations(image64):
