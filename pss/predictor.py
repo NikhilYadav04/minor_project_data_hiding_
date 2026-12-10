@@ -1,9 +1,34 @@
 from __future__ import annotations
 
+import hashlib
+import importlib.util
+from pathlib import Path
+
 import cv2
 import numpy as np
 
 from .deep_models import predict_rcan_style
+from .exceptions import ReconstructionError
+
+RCAN_WEIGHTS = Path(__file__).resolve().parent.parent / "models" / "rcan_x2_gray.pt"
+_FIXED_METHODS = ("bilinear", "edge_directed", "med", "cv2_bicubic", "rcan_style", "rcan_lite")
+
+
+def rcan_available() -> bool:
+    return importlib.util.find_spec("torch") is not None and RCAN_WEIGHTS.exists()
+
+
+def method_id(method: str) -> int:
+    source = RCAN_WEIGHTS.read_bytes() if method == "rcan" else method.encode("utf-8")
+    return int.from_bytes(hashlib.sha256(source).digest()[:4], "big")
+
+
+def method_from_id(value: int) -> str:
+    names = _FIXED_METHODS + (("rcan",) if rcan_available() else ())
+    for name in names:
+        if method_id(name) == value:
+            return name
+    raise ReconstructionError("the shares were made with a predictor or model version that is not available here")
 
 
 def get_lr(masked: np.ndarray) -> np.ndarray:
@@ -100,6 +125,9 @@ def predict(L: np.ndarray, method: str = "edge_directed") -> np.ndarray:
         return predict_cv2_bicubic(L)
     if method in {"rcan_style", "rcan_lite"}:
         return predict_rcan_style(L)
+    if method == "rcan":
+        from .rcan import predict_rcan
+        return predict_rcan(L, RCAN_WEIGHTS)
     raise ValueError(f"unknown predictor: {method}")
 
 

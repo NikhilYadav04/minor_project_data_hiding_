@@ -1,5 +1,5 @@
-export type Predictor = "edge_directed" | "bilinear" | "med" | "rcan_style" | "auto";
-export type SelectedPredictor = "edge_directed" | "bilinear" | "med" | "rcan_style";
+export type Predictor = "edge_directed" | "bilinear" | "med" | "rcan_style" | "rcan" | "auto";
+export type SelectedPredictor = "edge_directed" | "bilinear" | "med" | "rcan_style" | "rcan";
 
 export type PredictorTrial = {
   method: SelectedPredictor;

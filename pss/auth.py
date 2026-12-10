@@ -20,7 +20,7 @@ def auth_message(share: np.ndarray, share_index: int) -> bytes:
     """
     s_c, s_a, info = extract_core(share)
     lr = extract_shared(np.asarray(share, dtype=np.uint8))
-    return b"PSS-AUTH-v1" + struct.pack(">I", int(share_index)) + struct.pack(">III", info["LEN_SC"], info["LEN_SA"], info["BITLEN_C"]) + lr.tobytes() + s_c.tobytes() + s_a.tobytes()
+    return b"PSS-AUTH-v1" + struct.pack(">I", int(share_index)) + struct.pack(">IIIII", info["LEN_SC"], info["LEN_SA"], info["BITLEN_C"], info["METHOD_ID"], info["CHECK"]) + lr.tobytes() + s_c.tobytes() + s_a.tobytes()
 
 
 def auth_tag(share: np.ndarray, share_index: int, auth_key: int) -> int:

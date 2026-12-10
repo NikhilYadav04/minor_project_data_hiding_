@@ -16,3 +16,7 @@ class InsufficientSharesError(ValueError):
 
 class InvalidShareError(ValueError):
     """A share failed its keyed integrity check."""
+
+
+class ReconstructionError(ValueError):
+    """The receiver could not rebuild exactly what the owner encoded."""

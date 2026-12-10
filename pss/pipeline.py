@@ -1,19 +1,21 @@
 from __future__ import annotations
 
+import hashlib
+import struct
 import time
 from dataclasses import dataclass
 
 import numpy as np
 
-from .config import N, R, validate_image_shape
+from .config import HEADER_BYTES, N, R, validate_image_shape
 from .embed import embed_core, extract_core, expand_share, extract_shared
 from .auth import find_valid_shares, require_valid_share, stamp_share
 from .deep_models import model_metadata
-from .exceptions import InsufficientSharesError, InvalidKeyError
+from .exceptions import InsufficientSharesError, InvalidKeyError, ReconstructionError
 from .huffman import compress_residuals, decompress_residuals, pack_bits, pad_bits
 from .keys import KeyBundle
 from .msa import prepare_msa, restore_msa, select_adaptive_rect
-from .predictor import get_lr, predict, rebuild_residual, residual, residual_sequence
+from .predictor import get_lr, method_from_id, method_id, predict, rcan_available, rebuild_residual, residual, residual_sequence
 from .sharing import recover_pairs, share_pairs
 
 
@@ -28,10 +30,17 @@ class OwnerOutput:
 PREDICTOR_CANDIDATES = ("bilinear", "edge_directed", "med")
 
 
+def masked_check(masked: np.ndarray, keys: KeyBundle) -> int:
+    key = struct.pack(">Q", keys.stream_seed("check"))
+    digest = hashlib.blake2s(np.asarray(masked, dtype=np.uint8).tobytes(), key=key, digest_size=4).digest()
+    return int.from_bytes(digest, "big")
+
+
 def _select_predictor(masked: np.ndarray, low: np.ndarray) -> tuple[str, list[dict[str, float | str]]]:
     """Choose the predictor with the smallest compressed residual stream."""
     trials: list[dict[str, float | str]] = []
-    for order, candidate in enumerate(PREDICTOR_CANDIDATES):
+    candidates = PREDICTOR_CANDIDATES + (("rcan",) if rcan_available() else ())
+    for order, candidate in enumerate(candidates):
         prediction = predict(low, candidate)
         errors = residual(masked, prediction)
         sequence = residual_sequence(errors)
@@ -121,10 +130,12 @@ def owner_encode(
     expanded_shares = []
     final_shares = []
     low_shape = (image.shape[0] // 2, image.shape[1] // 4)
+    predictor_id = method_id(method)
+    check = masked_check(msa.masked, keys)
     for share_index in range(n):
         low_share = shared_lr[share_index].reshape(low_shape)
         expanded = expand_share(low_share, keys.rng_fill(share_index))
-        final = embed_core(expanded, shared_sc[share_index], shared_sa[share_index], compressed.bit_length)
+        final = embed_core(expanded, shared_sc[share_index], shared_sa[share_index], compressed.bit_length, predictor_id, check)
         final = stamp_share(final, share_index, keys.auth_seed(share_index))
         expanded_shares.append(expanded)
         final_shares.append(final)
@@ -134,7 +145,7 @@ def owner_encode(
     capacity = 7 * total_pixels // 8
     len_sc = len(shared_sc[0])
     len_sa = len(shared_sa[0])
-    free_bytes = capacity - 16 - len_sc - len_sa
+    free_bytes = capacity - HEADER_BYTES - len_sc - len_sa
     timings.update(
         {
             "LEN_SC": len_sc,
@@ -152,8 +163,8 @@ def owner_encode(
             "n": int(n),
             "msa_mode": msa_mode,
             "inpainting_method": inpainting_method,
-            "predictor_backend": "integer" if method in {"bilinear", "edge_directed", "med"} else "rcan_style_fixed_point" if method in {"rcan_style", "rcan_lite"} else "adaptive_integer",
-            "model_metadata": model_metadata() if method in {"rcan_style", "rcan_lite"} else None,
+            "predictor_backend": "integer" if method in {"bilinear", "edge_directed", "med"} else "rcan_style_fixed_point" if method in {"rcan_style", "rcan_lite"} else "rcan_neural" if method == "rcan" else "adaptive_integer",
+            "model_metadata": model_metadata() if method in {"rcan_style", "rcan_lite"} else {"predictor_id": f"{predictor_id:08x}"} if method == "rcan" else None,
             "msa_top": -1 if selected_rect is None else selected_rect[0],
             "msa_left": -1 if selected_rect is None else selected_rect[1],
             "msa_height": 0 if selected_rect is None else selected_rect[2],
@@ -196,12 +207,15 @@ def _recover_stage2_selected(shares, indexes, keys: KeyBundle, method: str = "ed
     code_bytes, info = _recover_code(shares, list(indexes), keys, r, n)
     bits = np.unpackbits(code_bytes, bitorder="big")[: info["BITLEN_C"]]
     sequence = decompress_residuals(bits, 3 * shape[0] * shape[1] // 4)
-    prediction = predict(low, method)
+    prediction = predict(low, method_from_id(info["METHOD_ID"]))
     errors = rebuild_residual(sequence, shape)
     masked = prediction.astype(np.int32) + errors
     if np.any(masked < 0) or np.any(masked > 255):
         raise InvalidKeyError("recovered residuals produce invalid pixels")
-    return masked.astype(np.uint8)
+    masked = masked.astype(np.uint8)
+    if masked_check(masked, keys) != info["CHECK"]:
+        raise ReconstructionError("the rebuilt image failed the self-check: the receiver's guess differs from the owner's")
+    return masked
 
 
 def recover_stage2(shares, keys: KeyBundle, method: str = "edge_directed", r: int = R, n: int = N) -> np.ndarray:
