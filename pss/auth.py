@@ -25,8 +25,8 @@ def auth_message(share: np.ndarray, share_index: int) -> bytes:
 
 def auth_tag(share: np.ndarray, share_index: int, auth_key: int) -> int:
     key = struct.pack(">Q", int(auth_key) & 0xFFFFFFFFFFFFFFFF)
-    digest = hashlib.blake2s(auth_message(share, share_index), key=key, digest_size=4).digest()
-    return struct.unpack(">I", digest)[0]
+    digest = hashlib.blake2s(auth_message(share, share_index), key=key, digest_size=8).digest()
+    return struct.unpack(">Q", digest)[0]
 
 
 def stamp_share(share: np.ndarray, share_index: int, auth_key: int) -> np.ndarray:

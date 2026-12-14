@@ -307,14 +307,14 @@ room do not depend on r or n; E19 measures a 0.000000 bpp shift across six schem
 | 0–3 | `LEN_SC` : bytes of S_C (uint32) |
 | 4–7 | `LEN_SA` : bytes of S_A (uint32, 0 if no MSA) |
 | 8–11 | `BITLEN_C` (uint32) |
-| 12–15 | keyed integrity tag (BLAKE2s, 4 bytes) |
-| 16–19 | `METHOD_ID` : 32-bit predictor ID (for RCAN, the first 4 bytes of the SHA-256 of the weights file) |
-| 20–23 | `CHECK` : keyed BLAKE2s check of the Stage 2 image (4 bytes) |
-| 24 … | `S_C` bytes (for RCAN, the shared stream also carries the rounding guard after the padded code bits) |
+| 12–19 | keyed integrity tag (BLAKE2s, 8 bytes) |
+| 20–23 | `METHOD_ID` : 32-bit predictor ID (for RCAN, the first 4 bytes of the SHA-256 of the weights file) |
+| 24–27 | `CHECK` : keyed BLAKE2s check of the Stage 2 image (4 bytes) |
+| 28 … | `S_C` bytes (for RCAN, the shared stream also carries the rounding guard after the padded code bits) |
 | … | `S_A` bytes |
-| `F = 24 + LEN_SC + LEN_SA` … end | **free room** (random fill from the owner) |
+| `F = 28 + LEN_SC + LEN_SA` … end | **free room** (random fill from the owner) |
 
-Assert capacity: `24 + LEN_SC + LEN_SA ≤ 7MN/8`, else raise `CapacityError` (tell the user the MSA is too large).
+Assert capacity: `28 + LEN_SC + LEN_SA ≤ 7MN/8`, else raise `CapacityError` (tell the user the MSA is too large).
 
 The result after the owner's embedding is the **final share** `S_i` (shape (M, N), uint8). The
 implementation authenticates the share after core embedding with a keyed BLAKE2s tag stored in the
@@ -322,8 +322,8 @@ reserved header bytes. The tag covers the LR stream, compressed-code stream, MSA
 and share index, but excludes the independent data-hider free room so valid data-hider embedding
 does not invalidate the share tag.
 
-Two limits are stated rather than glossed over. The digest is truncated to 4 bytes, so a blind guess
-succeeds with probability 2^-32 and a chosen-message collision search needs roughly 2^16 attempts;
+Two limits are stated rather than glossed over. The digest is truncated to 8 bytes, so a blind guess
+succeeds with probability 2^-64 and a chosen-message collision search needs roughly 2^32 attempts;
 `pss/robustness.py` measures both and E20 reports them. And the tag is computed over the *extracted*
 streams, not the raw share pixels, so an edit that lands outside them leaves the tag valid. That is
 harmless - the receiver reads exactly those bytes, and E20 confirms Stage 3 stays byte-exact for every
@@ -567,7 +567,7 @@ figures to `figures/`.
 | **E17** (Tier 3) | Final baseline-versus-extension comparison using compression, embedding rate, PSNR, SSIM, MAE, exact recovery, and tamper recovery | table + generated report |
 | **E18** (Fidelity track) | Telea versus contextual inpainting and integer versus RCAN-style fixed-point prediction; record residual size, masked quality, determinism, model hash, and exact recovery | targeted comparison table |
 | **E19** (Tier 3) | Generalised (r, n) sweep over (3, 4), (2, 3), (3, 5), (2, 5), (4, 5), (5, 8): verify exact recovery from the tested r-subsets, confirm rejection below the threshold, and record capacity shift, share size, total storage and encode time | comparison table + figure |
-| **E20** (Tier 3) | Damaged-share sweep over every subset of up to n-1 shares, separating tampers that reach the tagged bytes from edits the receiver never reads, and measuring the 4-byte tag against random guesses and replays | table + figure |
+| **E20** (Tier 3) | Damaged-share sweep over every subset of up to n-1 shares, separating tampers that reach the tagged bytes from edits the receiver never reads, and measuring the 8-byte tag against random guesses and replays | table + figure |
 | **E21** (Tier 3) | Batch pass over all eight bundled images through the complete pipeline, reported in the column shape of the paper's Tables I-III, each measured rate carried beside `quoted_bpp` and `bpp_delta` for the same image | table + figure + report section |
 | **E22** (Tier 3) | The paper's own worked examples re-run through this implementation's `share_pairs`, `recover_pairs`, `residual_sequence`, Huffman coder and `expand_share`: one row per printed quantity in Figures 5 and 6, classified as exact, a documented convention, or a value the figure disagrees with itself | table + figure + report section |
 

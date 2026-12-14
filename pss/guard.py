@@ -21,43 +21,40 @@ def make_guard(values: np.ndarray, eps: float = EPS) -> bytes:
     positions = np.flatnonzero(near)
     flat = values.reshape(-1)[positions]
     bits = (np.rint(flat) - np.floor(flat)).astype(np.uint8)
-    out = bytearray(struct.pack(">I", len(positions)))
-    previous = -1
-    for position in positions.tolist():
-        gap = position - previous - 1
-        previous = position
-        while gap >= 0x80:
-            out.append((gap & 0x7F) | 0x80)
-            gap >>= 7
-        out.append(gap)
-    out += np.packbits(bits).tobytes()
-    return bytes(out)
+    gaps = np.diff(positions, prepend=-1) - 1
+    k = min(range(32), key=lambda k: int((gaps >> k).sum()) + len(gaps) * (k + 1)) if len(gaps) else 0
+    stream: list[int] = []
+    for gap in gaps.tolist():
+        stream += [1] * (gap >> k) + [0] + [(gap >> i) & 1 for i in range(k - 1, -1, -1)]
+    stream += bits.tolist()
+    return struct.pack(">IB", len(positions), k) + np.packbits(np.asarray(stream, dtype=np.uint8)).tobytes()
 
 
 def apply_guard(values: np.ndarray, low: np.ndarray, guard: bytes) -> np.ndarray:
     high = round_guess(values, low)
     data = bytes(guard)
     try:
-        count = struct.unpack(">I", data[:4])[0]
-        positions, offset, previous = [], 4, -1
+        count, k = struct.unpack(">IB", data[:5])
+        stream = np.unpackbits(np.frombuffer(data[5:], dtype=np.uint8)).tolist()
+        positions, cursor, previous = [], 0, -1
         for _ in range(count):
-            gap, shift = 0, 0
-            while True:
-                byte = data[offset]
-                offset += 1
-                gap |= (byte & 0x7F) << shift
-                shift += 7
-                if byte < 0x80:
-                    break
-            previous += gap + 1
+            quotient = 0
+            while stream[cursor]:
+                quotient += 1
+                cursor += 1
+            cursor += 1
+            remainder = 0
+            for _ in range(k):
+                remainder = (remainder << 1) | stream[cursor]
+                cursor += 1
+            previous += (quotient << k) + remainder + 1
             positions.append(previous)
-        packed = data[offset : offset + (count + 7) // 8]
-        if len(packed) != (count + 7) // 8 or (positions and previous >= values.size):
+        bits = np.asarray(stream[cursor : cursor + count], dtype=np.uint8)
+        if k > 31 or len(bits) != count or (positions and previous >= values.size):
             raise ValueError
     except (struct.error, IndexError, ValueError) as exc:
         raise InvalidKeyError("the rounding guard in the shares is damaged") from exc
     index = np.asarray(positions, dtype=np.int64)
-    bits = np.unpackbits(np.frombuffer(packed, dtype=np.uint8))[:count]
     corrected = np.floor(values.reshape(-1)[index]) + bits
     high.reshape(-1)[index] = np.clip(corrected, 0, 255).astype(np.uint8)
     high[0::2, 0::2] = low

@@ -109,9 +109,9 @@ The project then extends the baseline with content-aware protection, compression
    - Tampers are separated by whether they reach the bytes the tag covers. Every in-scope tamper
      was detected; the ones that slipped through edited pixels the receiver never reads, and
      Stage 3 stayed byte-exact for all of them.
-   - The integrity tag is a 4-byte keyed BLAKE2s digest. E20 states what that buys and what it does
-     not: 0 accepts in 65,536 blind guesses across all 32 shares, but a chosen-message collision
-     needs only ~2^16 attempts, so production use should widen `digest_size` or move to HMAC.
+   - The integrity tag is an 8-byte (64-bit) keyed BLAKE2s digest. It was 4 bytes, where a
+     chosen-message collision needed only ~2^16 attempts; at 8 bytes a blind guess succeeds with
+     probability 2^-64 and a collision search needs ~2^32 attempts. E20 measures the blind-guess rate.
    - The dashboard runs the same sweep on the live job (`POST /api/analysis/robustness`).
 
 9. **Batch evaluation in the shape of the paper's tables**
@@ -170,7 +170,7 @@ The project then extends the baseline with content-aware protection, compression
      it, so it cannot break exact recovery. E25 shows the trade-off the paper does not measure: GICA fills the
      box with natural texture instead of a smooth smear, but costs 0.35-0.46 % more code bits than the
      smooth fills, and was closer to the hidden pixels on only 2 of 8 images.
-   - **Predictor ID and self-check.** The header (now 24 bytes) stores a 32-bit ID of the predictor (for RCAN,
+   - **Predictor ID and self-check.** The header (now 28 bytes, with the 64-bit tag) stores a 32-bit ID of the predictor (for RCAN,
      a hash of the weights file) and a keyed BLAKE2s check of the rebuilt image. A receiver with a different
      model, or whose guess differs from the owner's, stops with a clear error instead of returning a wrong
      image. E24 found that CPU and GPU RCAN guesses differ on 3 of 8 images; the self-check stopped all 3.
@@ -178,7 +178,7 @@ The project then extends the baseline with content-aware protection, compression
      sits next to a rounding edge. The owner stores the correct rounding for those few pixels at the end of
      the shared code stream, so the receiver rebuilds the same guess on any device. The guard bytes are
      counted when automatic mode compares predictors. The width is 2^-10 grey levels, four times the
-     largest CPU/GPU difference measured (2.44e-4 over 100 photos), and costs about 770 bytes per image.
+     largest CPU/GPU difference measured (2.44e-4 over 100 photos), and, with the positions Golomb-Rice coded, costs about 550-600 bytes per image.
      With it, the GPU receiver was exact on all 8 bundled images (E26), including the 3 the self-check had
      stopped, and on all 100 checked BOSSbase photos, 58 of which had a differing pixel without it (E27).
    - **On the 2,000 BOSSbase test photos (E27)** RCAN was 7.33 % smaller than edge-directed and, guard

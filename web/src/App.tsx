@@ -295,7 +295,7 @@ function Owner(props: any) {
           <label className="field-label">Shares needed<input type="number" min={2} max={scheme.n} value={scheme.r} onChange={(event) => setThreshold(Number(event.target.value))} /></label>
         </div>
         <label className="field-label">Private box<select value={msaMode} onChange={(event) => setMsaMode(event.target.value)}><option value="manual">I mark it</option><option value="auto_texture">Automatic: texture</option><option value="auto_edge">Automatic: edges</option><option value="auto_saliency">Automatic: standout area</option></select></label>
-        <label className="field-label">Guessing method<select value={predictor} onChange={(event) => setPredictor(event.target.value)}><option value="edge_directed">Edge-directed</option><option value="bilinear">Bilinear</option><option value="med">MED</option><option value="auto">Automatic (best one)</option></select></label>
+        <label className="field-label">Guessing method<select value={predictor} onChange={(event) => setPredictor(event.target.value)}><option value="edge_directed">Edge-directed</option><option value="bilinear">Bilinear</option><option value="med">MED</option><option value="rcan">RCAN (trained network)</option><option value="auto">Automatic (best one)</option></select></label>
         <label className="field-label">Hole filling<select value={inpainting} onChange={(event) => setInpainting(event.target.value)}><option value="telea">Telea (OpenCV)</option><option value="contextual">Contextual</option></select></label>
         <button className="primary-button" disabled={busy || !file} onClick={createShares}>{busy ? "Creating shares…" : "Create shares"}</button>
       </div>

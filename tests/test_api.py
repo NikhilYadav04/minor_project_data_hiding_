@@ -336,12 +336,12 @@ def test_api_robustness_sweep_finds_the_cliff_and_discloses_the_tag():
     assert all(row["exact"] + row["refused"] == row["subsets"] for row in sweep["rows"])
     assert sweep["rows"][-1]["subsets"] == 4
     assert sweep["rows"][-1]["refused"] >= 1
-    assert sweep["tag"]["bits"] == 32
+    assert sweep["tag"]["bits"] == 64
     assert sweep["tag"]["guessTrials"] == 256
     assert sweep["tag"]["guessAccepts"] == 0
-    assert sweep["tag"]["birthdayAttempts"] == 65536
+    assert sweep["tag"]["birthdayAttempts"] == 2 ** 32
     assert sweep["tag"]["replayRejected"] is True
-    assert "32 bits" in sweep["verdict"]
+    assert "64 bits" in sweep["verdict"]
 
 
 def test_api_robustness_rejects_an_unknown_job():

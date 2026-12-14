@@ -11,16 +11,24 @@ from .deep_models import predict_rcan_style
 from .exceptions import ReconstructionError
 
 RCAN_WEIGHTS = Path(__file__).resolve().parent.parent / "models" / "rcan_x2_gray.pt"
+RCAN_ONNX = RCAN_WEIGHTS.with_suffix(".onnx")
 _FIXED_METHODS = ("bilinear", "edge_directed", "med", "cv2_bicubic", "rcan_style", "rcan_lite")
 
 
+def _has(module: str) -> bool:
+    return importlib.util.find_spec(module) is not None
+
+
 def rcan_available() -> bool:
-    return importlib.util.find_spec("torch") is not None and RCAN_WEIGHTS.exists()
+    return RCAN_WEIGHTS.exists() and (_has("torch") or (_has("onnxruntime") and RCAN_ONNX.exists()))
 
 
 def rcan_values(low: np.ndarray) -> np.ndarray:
-    from .rcan import rcan_float
-    return rcan_float(low, RCAN_WEIGHTS)
+    if _has("torch"):
+        from .rcan import rcan_float
+        return rcan_float(low, RCAN_WEIGHTS)
+    from .rcan_onnx import onnx_float
+    return onnx_float(low, RCAN_ONNX)
 
 
 def method_id(method: str) -> int:
@@ -131,8 +139,8 @@ def predict(L: np.ndarray, method: str = "edge_directed") -> np.ndarray:
     if method in {"rcan_style", "rcan_lite"}:
         return predict_rcan_style(L)
     if method == "rcan":
-        from .rcan import predict_rcan
-        return predict_rcan(L, RCAN_WEIGHTS)
+        from .guard import round_guess
+        return round_guess(rcan_values(L), np.asarray(L, dtype=np.uint8))
     raise ValueError(f"unknown predictor: {method}")
 
 

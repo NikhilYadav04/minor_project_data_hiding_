@@ -61,12 +61,12 @@ paper. The following decisions are intentional:
 16. The hosted `/api/owner/encode` endpoint caps `n` at 32 shares because each job keeps every
     final share in memory. The library has no such cap and allows the field's full `n <= 255`.
 
-17. The integrity tag is a keyed BLAKE2s digest truncated to **4 bytes** (`digest_size=4` in
+17. The integrity tag is a keyed BLAKE2s digest truncated to **8 bytes** (`digest_size=8` in
     `pss/auth.py`), stored in the share header's reserved field. E20 measures what that buys:
     `65536` random tags (2048 per share, all 32 shares) were accepted `0` times, matching the
-    1-in-2^32 chance, and a tag replayed onto a tampered share was always rejected. It is not a
-    strong MAC — a chosen-message collision needs only about 2^16 attempts, so production use
-    should widen the digest to 8 bytes or switch to HMAC. E20 also separates tampers by whether
+    tiny chance, and a tag replayed onto a tampered share was always rejected. The digest was first
+    4 bytes, where a chosen-message collision needed only about 2^16 attempts; it was widened to 8
+    bytes (about 2^32 attempts) at a cost of 4 header bytes per share. E20 also separates tampers by whether
     they reach the bytes the tag covers (header, LR preview and both streams): all
     `147` in-scope tampers were detected, and the `77` that slipped through edited pixels the
     receiver never reads, where Stage 3 stayed byte-exact.
@@ -117,12 +117,12 @@ paper. The following decisions are intentional:
       Those weights were trained on colour ImageNet patches; grayscale input is copied to three channels,
       the hole is filled inside a 256 x 256 window around it, and only the hole is written back.
     - **Predictor ID and self-check.** The paper tells the receiver which predictor to use out of band and
-      assumes its network gives the same output everywhere. Here the header grows from 16 to 24 bytes to
+      assumes its network gives the same output everywhere. Here the header grows from 16 to 24 bytes (28 with the later 64-bit tag) to
       store a 32-bit predictor ID (for RCAN, a hash of the weights file) and a keyed BLAKE2s check of the
       rebuilt Stage 2 image; both are covered by the share tag. E24 measured CPU and GPU RCAN guesses
       differing on 3 of 8 images, and the self-check stopped all 3 instead of returning a wrong image.
     - **Rounding guard** (`pss/guard.py`). The owner lists the RCAN pixels whose float output lies within
-      a small width of a rounding edge and stores their correct rounding after the padded code bits in the
+      a small width of a rounding edge and stores their correct rounding (positions Golomb-Rice coded) after the padded code bits in the
       shared code stream, so the header is unchanged and the guard is split and tagged like the code.
       Automatic selection counts the guard bytes. The width is 2^-10, four times the largest CPU/GPU
       difference measured on 100 BOSSbase photos (2.44e-4, which is exactly 2^-12); narrower widths cost
