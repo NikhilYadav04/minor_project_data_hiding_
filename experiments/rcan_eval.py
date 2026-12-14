@@ -13,10 +13,13 @@ sys.path.insert(0, str(ROOT))
 import pss.pipeline
 from pss.batch import load_bundled_images, load_reference_msas
 from pss.exceptions import InvalidKeyError, ReconstructionError
+from pss.guard import apply_guard, make_guard, round_guess
 from pss.keys import KeyBundle
 from pss.pipeline import owner_encode, recover_stage3
-from pss.predictor import RCAN_WEIGHTS, get_lr, predict, rcan_available
-from pss.rcan import predict_rcan
+from pss.predictor import RCAN_WEIGHTS, get_lr, rcan_available
+from pss.rcan import rcan_float
+
+EPS_SWEEP = (2.0 ** -6, 2.0 ** -8, 2.0 ** -10, 2.0 ** -12, 2.0 ** -14, 2.0 ** -16)
 
 
 def write(rows: list[dict], name: str) -> None:
@@ -34,10 +37,11 @@ def compare(images: dict, msas: dict) -> list[dict]:
     for name, image in images.items():
         keys = KeyBundle(123)
         output = owner_encode(image, msas[name]["rect"], keys, "auto")
-        bits = {f"{row['method']}_bits": int(row["bit_length"]) for row in output.stats["predictor_candidates"]}
+        candidates = output.stats["predictor_candidates"]
         rows.append({
             "image": name,
-            **bits,
+            **{f"{row['method']}_bits": int(row["bit_length"]) for row in candidates},
+            "rcan_guard_bits": next(int(row["guard_bits"]) for row in candidates if row["method"] == "rcan"),
             "selected": output.stats["method"],
             "bpp_free": round(float(output.stats["bpp_free"]), 4),
             "exact": bool(np.array_equal(recover_stage3(output.final_shares, keys), image)),
@@ -45,39 +49,48 @@ def compare(images: dict, msas: dict) -> list[dict]:
     return rows
 
 
-def receiver_on(device: str):
-    def guess(low, method):
-        return predict_rcan(low, RCAN_WEIGHTS, device) if method == "rcan" else predict(low, method)
-    return guess
-
-
-def determinism(images: dict, msas: dict) -> list[dict]:
-    rows = []
+def guard_test(images: dict, msas: dict) -> tuple[list[dict], list[dict]]:
+    rows, sweep = [], []
     threads = torch.get_num_threads()
     for name, image in images.items():
         keys = KeyBundle(123)
         output = owner_encode(image, msas[name]["rect"], keys, "rcan")
         low = get_lr(output.masked)
-        owner = predict_rcan(low, RCAN_WEIGHTS, "cpu")
+        owner = rcan_float(low, RCAN_WEIGHTS, "cpu")
+        expected = round_guess(owner, low)
         torch.set_num_threads(1)
-        one_thread = predict_rcan(low, RCAN_WEIGHTS, "cpu")
+        one_thread = rcan_float(low, RCAN_WEIGHTS, "cpu")
         torch.set_num_threads(threads)
-        row = {"image": name, "cpu_threads": threads, "cpu_1_thread_pixels_differ": int(np.count_nonzero(one_thread != owner))}
+        row = {
+            "image": name,
+            "cpu_1_thread_pixels_differ": int(np.count_nonzero(round_guess(one_thread, low) != expected)),
+            "guard_positions": int.from_bytes(make_guard(owner)[:4], "big"),
+            "guard_bytes": int(output.stats["guard_bytes"]),
+        }
         if torch.cuda.is_available():
-            gpu = predict_rcan(low, RCAN_WEIGHTS, "cuda")
-            row["gpu_pixels_differ"] = int(np.count_nonzero(gpu != owner))
-            row["gpu_max_difference"] = int(np.abs(gpu.astype(np.int16) - owner.astype(np.int16)).max())
-            original = pss.pipeline.predict
-            pss.pipeline.predict = receiver_on("cuda")
+            gpu = rcan_float(low, RCAN_WEIGHTS, "cuda")
+            row["float_max_difference"] = float(np.abs(gpu.astype(np.float64) - owner).max())
+            row["gpu_pixels_differ_without_guard"] = int(np.count_nonzero(round_guess(gpu, low) != expected))
+            row["gpu_pixels_differ_with_guard"] = int(np.count_nonzero(apply_guard(gpu, low, make_guard(owner)) != expected))
+            original = pss.pipeline.rcan_values
+            pss.pipeline.rcan_values = lambda values: rcan_float(values, RCAN_WEIGHTS, "cuda")
             try:
                 recovered = recover_stage3(output.final_shares, keys)
                 row["gpu_receiver"] = "exact" if np.array_equal(recovered, image) else "wrong image"
             except (ReconstructionError, InvalidKeyError):
                 row["gpu_receiver"] = "stopped by self-check"
             finally:
-                pss.pipeline.predict = original
+                pss.pipeline.rcan_values = original
+            for eps in EPS_SWEEP:
+                guard = make_guard(owner, eps)
+                sweep.append({
+                    "image": name,
+                    "eps": eps,
+                    "guard_bytes": len(guard),
+                    "gpu_exact": bool(np.array_equal(apply_guard(gpu, low, guard), expected)),
+                })
         rows.append(row)
-    return rows
+    return rows, sweep
 
 
 def main() -> None:
@@ -86,7 +99,10 @@ def main() -> None:
     images = load_bundled_images(ROOT)
     msas = load_reference_msas(ROOT)
     write(compare(images, msas), "E23_rcan_compare.csv")
-    write(determinism(images, msas), "E24_rcan_determinism.csv")
+    rows, sweep = guard_test(images, msas)
+    write(rows, "E26_rcan_guard.csv")
+    if sweep:
+        write(sweep, "E26_guard_sweep.csv")
 
 
 if __name__ == "__main__":

@@ -12,10 +12,11 @@ from .embed import embed_core, extract_core, expand_share, extract_shared
 from .auth import find_valid_shares, require_valid_share, stamp_share
 from .deep_models import model_metadata
 from .exceptions import InsufficientSharesError, InvalidKeyError, ReconstructionError
+from .guard import apply_guard, make_guard, round_guess
 from .huffman import compress_residuals, decompress_residuals, pack_bits, pad_bits
 from .keys import KeyBundle
 from .msa import prepare_msa, restore_msa, select_adaptive_rect
-from .predictor import get_lr, method_from_id, method_id, predict, rcan_available, rebuild_residual, residual, residual_sequence
+from .predictor import get_lr, method_from_id, method_id, predict, rcan_available, rcan_values, rebuild_residual, residual, residual_sequence
 from .sharing import recover_pairs, share_pairs
 
 
@@ -36,22 +37,30 @@ def masked_check(masked: np.ndarray, keys: KeyBundle) -> int:
     return int.from_bytes(digest, "big")
 
 
+def _guess(low: np.ndarray, method: str) -> tuple[np.ndarray, bytes]:
+    if method == "rcan":
+        values = rcan_values(low)
+        return round_guess(values, low), make_guard(values)
+    return predict(low, method), b""
+
+
 def _select_predictor(masked: np.ndarray, low: np.ndarray) -> tuple[str, list[dict[str, float | str]]]:
     """Choose the predictor with the smallest compressed residual stream."""
     trials: list[dict[str, float | str]] = []
     candidates = PREDICTOR_CANDIDATES + (("rcan",) if rcan_available() else ())
     for order, candidate in enumerate(candidates):
-        prediction = predict(low, candidate)
+        prediction, guard = _guess(low, candidate)
         errors = residual(masked, prediction)
         sequence = residual_sequence(errors)
         compressed = compress_residuals(sequence)
         trials.append({
             "method": candidate,
             "bit_length": int(compressed.bit_length),
+            "guard_bits": 8 * len(guard),
             "mean_abs_residual": float(np.mean(np.abs(sequence))),
             "order": order,
         })
-    best = min(trials, key=lambda row: (int(row["bit_length"]), float(row["mean_abs_residual"]), int(row["order"])))
+    best = min(trials, key=lambda row: (int(row["bit_length"]) + int(row["guard_bits"]), float(row["mean_abs_residual"]), int(row["order"])))
     return str(best["method"]), trials
 
 
@@ -103,7 +112,7 @@ def owner_encode(
     predictor_candidates: list[dict[str, float | str]] = []
     if method == "auto":
         method, predictor_candidates = _select_predictor(msa.masked, low)
-    high = predict(low, method)
+    high, guard = _guess(low, method)
     errors = residual(msa.masked, high)
     sequence = residual_sequence(errors)
     timings["t_predict"] = time.perf_counter() - start
@@ -112,6 +121,8 @@ def owner_encode(
     compressed = compress_residuals(sequence)
     C_bits = pad_bits(compressed.bits, 16)
     C_bytes = pack_bits(C_bits)
+    if guard:
+        C_bytes = np.concatenate((C_bytes, np.frombuffer(guard + b"\0" * (len(guard) % 2), dtype=np.uint8)))
     timings["t_compress"] = time.perf_counter() - start
 
     start = time.perf_counter()
@@ -151,6 +162,7 @@ def owner_encode(
             "LEN_SC": len_sc,
             "LEN_SA": len_sa,
             "BITLEN_C": compressed.bit_length,
+            "guard_bytes": len(guard),
             "bpp_paper": (7 * total_pixels - 8 * len_sc - 8 * len_sa) / total_pixels,
             "bpp_free": max(0, 8 * (free_bytes - 8) / total_pixels),
             "free_bytes": free_bytes,
@@ -207,7 +219,12 @@ def _recover_stage2_selected(shares, indexes, keys: KeyBundle, method: str = "ed
     code_bytes, info = _recover_code(shares, list(indexes), keys, r, n)
     bits = np.unpackbits(code_bytes, bitorder="big")[: info["BITLEN_C"]]
     sequence = decompress_residuals(bits, 3 * shape[0] * shape[1] // 4)
-    prediction = predict(low, method_from_id(info["METHOD_ID"]))
+    method = method_from_id(info["METHOD_ID"])
+    if method == "rcan":
+        guard = code_bytes[2 * ((info["BITLEN_C"] + 15) // 16):].tobytes()
+        prediction = apply_guard(rcan_values(low), low, guard)
+    else:
+        prediction = predict(low, method)
     errors = rebuild_residual(sequence, shape)
     masked = prediction.astype(np.int32) + errors
     if np.any(masked < 0) or np.any(masked > 255):
