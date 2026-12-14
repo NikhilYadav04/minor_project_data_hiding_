@@ -124,7 +124,10 @@ paper. The following decisions are intentional:
     - **Rounding guard** (`pss/guard.py`). The owner lists the RCAN pixels whose float output lies within
       a small width of a rounding edge and stores their correct rounding after the padded code bits in the
       shared code stream, so the header is unchanged and the guard is split and tagged like the code.
-      Automatic selection counts the guard bytes. E26 checks a GPU receiver against a CPU owner and sweeps
-      the guard width; E27 repeats the predictor comparison on the 2,000 BOSSbase test photos.
+      Automatic selection counts the guard bytes. The width is 2^-10, four times the largest CPU/GPU
+      difference measured on 100 BOSSbase photos (2.44e-4, which is exactly 2^-12); narrower widths cost
+      fewer bytes but 2^-16 already failed on 16 of those 100 photos. The guard only holds while the
+      receiver's float output stays within that width of the owner's, so the self-check stays as the
+      backstop. E26 and E27 report the results.
     - These backends are optional: without PyTorch the predictor and fill lists fall back to the integer
       predictors and OpenCV fills, and the RCAN/GICA tests are skipped.
