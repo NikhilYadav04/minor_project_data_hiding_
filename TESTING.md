@@ -1,15 +1,16 @@
 # Testing guide
 
-This guide tests the completed **simplified reproduction and project extensions**. It does not claim
-exact GICA or RCAN because the original trained weights are unavailable. The optional contextual and
-RCAN-style backends are tested as deterministic architecture-inspired ablations.
+This guide tests the completed **reproduction and project extensions**. The optional contextual and
+RCAN-style backends are tested as deterministic architecture-inspired ablations. The paper's RCAN
+(retrained here) and GICA (public pretrained weights) need PyTorch; their tests are skipped without it
+and are covered in section 22.
 
 ## Current verified status
 
 The latest local verification is:
 
 ```text
-Python test suite: 124 passed
+Python test suite: 127 passed, RCAN and GICA tests skipped without PyTorch
 React/Vite production build: successful
 Experiment outputs: existing E1–E18, with E6 extended by the size sweep, E9 replaced by a
 measured candidate enumeration, E19 added as the generalised (r, n) threshold sweep, E20 as
@@ -701,8 +702,8 @@ the source of truth for algorithm behavior.
 
 ## 21. Test the paper-fidelity backends
 
-The fidelity track is intentionally optional and deterministic. It does not claim to load or
-reproduce the paper's original trained GICA/RCAN weights.
+The fidelity track is intentionally optional and deterministic. The real RCAN and GICA networks are
+tested separately in section 22.
 
 Run the focused backend tests:
 
@@ -747,3 +748,44 @@ contextual_rcan_style
 
 Every row should report `stage3_exact=True` and `contextual_deterministic=True`. RCAN-style rows
 also record the stable fixed-point artifact hash.
+
+## 22. Test the RCAN and GICA networks (PyTorch, GPU notebook)
+
+These need PyTorch, so run them in a GPU notebook such as Kaggle with internet on. Clone the
+repository, then:
+
+```bash
+wget -q http://dde.binghamton.edu/download/ImageDB/BOSSbase_1.01.zip
+unzip -q BOSSbase_1.01.zip -d boss
+pip -q install gdown
+gdown --folder https://drive.google.com/drive/folders/1qbfA5BP9yzdTFFmiOTvYARUYgW1zwBBK -O gica_w
+mkdir -p models && cp gica_w/imagenet/hole_benchmark/gen_00430000.pt models/gica_gen.pt
+python -m pytest -q tests/test_rcan.py tests/test_gica.py tests/test_guard.py tests/test_pipeline.py
+```
+
+Every test should pass. Then run the experiments:
+
+```bash
+python experiments/rcan_eval.py                   # E23, E26
+python experiments/gica_eval.py                   # E25
+python experiments/rcan_bossbase.py --data boss   # E27
+```
+
+What to check:
+
+- `E23_rcan_compare.csv`: `exact` is `True` on every image; `selected` shows which predictor won
+  once the guard bytes are counted.
+- `E25_gica_compare.csv`: `exact` is `True` for all three fills; compare `code_bits` and the box
+  error, and look at `E25_gica_fill.png`.
+- `E26_rcan_guard.csv`: with a GPU, `gpu_pixels_differ_with_guard` is `0` and `gpu_receiver` is
+  `exact` on every image. `E26_guard_sweep.csv` shows how many guard bytes each width costs.
+- `E27_rcan_bossbase_test.csv`: the printed summary gives RCAN's saving against the best integer
+  predictor on the 2,000 test photos, and the CPU vs GPU check on the first 100.
+
+To retrain RCAN from scratch (about 75 minutes on Kaggle's free GPU), first check that it can
+overfit one batch, then train:
+
+```bash
+python experiments/train_rcan.py --data boss --overfit
+python experiments/train_rcan.py --data boss
+```
