@@ -18,6 +18,11 @@ def rcan_available() -> bool:
     return importlib.util.find_spec("torch") is not None and RCAN_WEIGHTS.exists()
 
 
+def rcan_values(low: np.ndarray) -> np.ndarray:
+    from .rcan import rcan_float
+    return rcan_float(low, RCAN_WEIGHTS)
+
+
 def method_id(method: str) -> int:
     source = RCAN_WEIGHTS.read_bytes() if method == "rcan" else method.encode("utf-8")
     return int.from_bytes(hashlib.sha256(source).digest()[:4], "big")

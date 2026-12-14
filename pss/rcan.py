@@ -7,6 +7,8 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from .guard import round_guess
+
 
 class ChannelAttention(nn.Module):
     def __init__(self, feats: int, reduction: int = 16):
@@ -73,14 +75,15 @@ def load_rcan(weights: Path, device: str = "cpu") -> RCAN:
     return _models[key]
 
 
-def predict_rcan(low: np.ndarray, weights: Path, device: str = "cpu") -> np.ndarray:
+def rcan_float(low: np.ndarray, weights: Path, device: str = "cpu") -> np.ndarray:
     torch.backends.cudnn.benchmark = False
     torch.backends.cudnn.deterministic = True
     values = np.asarray(low, dtype=np.uint8)
     model = load_rcan(weights, device)
     x = torch.from_numpy(values.astype(np.float32) / 255.0)[None, None].to(device)
     with torch.no_grad():
-        y = model(x)[0, 0].cpu().numpy()
-    high = np.clip(np.rint(y * 255.0), 0, 255).astype(np.uint8)
-    high[0::2, 0::2] = values
-    return high
+        return model(x)[0, 0].cpu().numpy() * np.float32(255.0)
+
+
+def predict_rcan(low: np.ndarray, weights: Path, device: str = "cpu") -> np.ndarray:
+    return round_guess(rcan_float(low, weights, device), np.asarray(low, dtype=np.uint8))
