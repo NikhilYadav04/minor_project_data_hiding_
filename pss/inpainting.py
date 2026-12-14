@@ -73,4 +73,7 @@ def inpaint(image: np.ndarray, mask: np.ndarray, method: str = "telea") -> np.nd
         return telea_inpaint(image, mask)
     if method in {"contextual", "gica_inspired"}:
         return contextual_inpaint(image, mask)
-    raise ValueError("inpainting method must be 'telea' or 'contextual'")
+    if method == "gica":
+        from .gica import gica_inpaint
+        return gica_inpaint(image, mask)
+    raise ValueError("inpainting method must be 'telea', 'contextual' or 'gica'")
