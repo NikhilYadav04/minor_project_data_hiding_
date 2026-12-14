@@ -502,7 +502,7 @@ Generalised thresholds: 288 of 288 tested r-subsets exact across six (r, n) sche
 Capacity envelope: 88 encodes, all exact, peak 6.6198 bpp under the 7 bpp ceiling, 4.00 bits per protected pixel
 Automatic MSA: saliency captures 1.8x more of each image's saliency than the hand annotation, agreeing with it on 0 of 8
 Damaged-share sweep: 147 in-scope tampers detected and 0 missed, 77 out-of-scope edits all recovered byte-exact
-Integrity tag: 32 bits, 0 accepts in 65536 blind guesses, replay rejected on all 32 shares
+Integrity tag: 64 bits, 0 accepts in 65536 blind guesses, replay rejected on all 32 shares
 Batch paper tables: 8 of 8 images exact at all three stages, mean 5.3250 bpp against the paper's 5.2288 bpp
 Scheme comparison: our measured 5.3250 bpp sits above every quoted Table III rate, whose strongest is 4.3072 bpp
 Worked examples: 13 of the 18 printed quantities of Figures 5 and 6 reproduce unchanged, and the 3 that do not are shown to be the paper's own slips
