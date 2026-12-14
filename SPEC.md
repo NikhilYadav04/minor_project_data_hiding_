@@ -6,7 +6,7 @@
 | **Base paper** | M. He, X. Xie, X. Wang, L. Zhang, "Progressive Secret Sharing Through the Integration of Deep Learning and Reversible Data Hiding in Encrypted Images," *IEEE Internet of Things Journal*, vol. 13, no. 3, pp. 4564–4577, 1 Feb 2026. DOI 10.1109/JIOT.2025.3635284 |
 | **Scheme name in paper** | PSS-DRDHEI |
 | **Team / time** | 2 people, 4 days |
-| **Language / stack** | Python 3.10+, NumPy, OpenCV, scikit-image, pandas, Matplotlib, pytest, Streamlit fallback, and React/Vite/FastAPI dashboard. The fidelity track uses deterministic NumPy/OpenCV fixed-point components; no deep-learning framework is required. |
+| **Language / stack** | Python 3.10+, NumPy, OpenCV, scikit-image, pandas, Matplotlib, pytest, Streamlit fallback, and React/Vite/FastAPI dashboard. The fidelity track uses deterministic NumPy/OpenCV fixed-point components; no deep-learning framework is required. The optional RCAN and GICA backends use PyTorch. |
 | **Target configuration** | (r, n) = (3, 4) threshold, 512×512 grayscale 8-bit images |
 | **Document purpose** | (1) project proposal, and (2) complete implementation spec to hand to Claude Code |
 
@@ -52,9 +52,9 @@ The "most sensitive area" (MSA) is a rectangle (for example a face, a tank, a le
 | Paper component | In this project | Reason |
 |---|---|---|
 | Rectangular MSA peeling | **Reproduced** | Core feature |
-| GICA neural inpainting | **Baseline:** `cv2.inpaint` (Telea). **Optional:** deterministic contextual multi-scale fallback | The receiver never re-runs inpainting: Stage 2 recovers the masked image from the residual, so any fill method is valid. The optional backend is GICA-inspired, not exact GICA. |
+| GICA neural inpainting | **Baseline:** `cv2.inpaint` (Telea). **Optional:** deterministic contextual multi-scale fallback | The receiver never re-runs inpainting: Stage 2 recovers the masked image from the residual, so any fill method is valid. The contextual backend is GICA-inspired; the optional `gica` backend runs the real GICA network with public pretrained weights (PyTorch). |
 | 2×2 down-sampling to LR image | **Reproduced** | Core |
-| RCAN super-resolution predictor | **Baseline:** deterministic integer predictors. **Optional:** RCAN-style fixed-point predictor | Exact trained RCAN weights are unavailable; the optional backend preserves the paper's residual-refinement direction while remaining bit-exact on sender and receiver. |
+| RCAN super-resolution predictor | **Baseline:** deterministic integer predictors. **Optional:** RCAN-style fixed-point predictor, and the RCAN network retrained here on BOSSbase (PyTorch) | The authors' weights are unavailable, so RCAN was retrained with the paper's settings. A predictor ID, a keyed self-check and a rounding guard keep it bit-exact between sender and receiver, including across CPU and GPU. |
 | Prediction residual + Huffman coding with matching rules | **Reproduced** | Core |
 | Shamir sharing over GF(2⁸) | **Baseline:** (r,n) for LR and paper-style full-share code/MSA streams. **Extension:** (r,n) for code and MSA as well. | The extension enables recovery after one missing or invalid share. |
 | 1×2 pixel-pair packing (c and a₁ carry data) | **Reproduced** | Core |
@@ -105,7 +105,7 @@ What the completed project demonstrates: exact recovery proven on every threshol
 | D2 | **Evaluation points.** The paper says keys K ∈ [0,255] and uses x = K, K+1, … K+n−1. x = 0 makes a share equal to the secret constant c, and K+n−1 may exceed 255. | We draw K ∈ [1, 256−n] so all x_i ∈ [1,255], distinct, non-zero. |
 | D3 | **Ramp-scheme leakage.** Two secret symbols (c, a₁) are carried by a degree-(r−1) polynomial with only r−2 random coefficients. With r−1 shares and the evaluation points known, the number of candidate (c, a₁) pairs shrinks from 65 536 to 256. The paper states r−1 shares reveal nothing. | The evaluation points depend on the secret key K, so an attacker without K cannot exploit this. Report it as an observation in the report; do not change the scheme. |
 | D4 | Table III average (5.2288 bpp) differs from Table IV / Fig. 12 value for the proposed scheme (5.6007 bpp, which appears to be the median over 2 000 images). Also the text says "ten test images" while only eight are shown. | We use the 8 shown images and compare against Table III. |
-| D5 | RCAN configuration is stated twice with different values (5 groups/5 blocks in §II, 6 groups/10 blocks in §IV). | The optional RCAN-style ablation uses the §II 5-group/5-block description and records its artifact hash; it is not trained RCAN. |
+| D5 | RCAN configuration is stated twice with different values (5 groups/5 blocks in §II, 6 groups/10 blocks in §IV). | The RCAN-style ablation and the trained RCAN both use the §II 5-group/5-block description. |
 | D6 | Equations (12)–(14) use "a_k−1" notation inconsistent with the polynomial degree r−1. | We implement the polynomial as in Eq. (2). |
 | D7 | Lossless recovery with a neural predictor requires **bit-identical** network output on sender and receiver. The paper does not discuss floating-point nondeterminism across devices. | Our integer predictors avoid the issue. Mention as a practical limitation of the original design. |
 
@@ -308,11 +308,13 @@ room do not depend on r or n; E19 measures a 0.000000 bpp shift across six schem
 | 4–7 | `LEN_SA` : bytes of S_A (uint32, 0 if no MSA) |
 | 8–11 | `BITLEN_C` (uint32) |
 | 12–15 | keyed integrity tag (BLAKE2s, 4 bytes) |
-| 16 … | `S_C` bytes |
+| 16–19 | `METHOD_ID` : 32-bit predictor ID (for RCAN, the first 4 bytes of the SHA-256 of the weights file) |
+| 20–23 | `CHECK` : keyed BLAKE2s check of the Stage 2 image (4 bytes) |
+| 24 … | `S_C` bytes (for RCAN, the shared stream also carries the rounding guard after the padded code bits) |
 | … | `S_A` bytes |
-| `F = 16 + LEN_SC + LEN_SA` … end | **free room** (random fill from the owner) |
+| `F = 24 + LEN_SC + LEN_SA` … end | **free room** (random fill from the owner) |
 
-Assert capacity: `16 + LEN_SC + LEN_SA ≤ 7MN/8`, else raise `CapacityError` (tell the user the MSA is too large).
+Assert capacity: `24 + LEN_SC + LEN_SA ≤ 7MN/8`, else raise `CapacityError` (tell the user the MSA is too large).
 
 The result after the owner's embedding is the **final share** `S_i` (shape (M, N), uint8). The
 implementation authenticates the share after core embedding with a keyed BLAKE2s tag stored in the
@@ -652,8 +654,8 @@ Day 4 is the buffer. If the Day 2 gate slips, drop in this order: Tier 3, E9/E10
 
 [1] M. He, X. Xie, X. Wang, L. Zhang, "Progressive Secret Sharing Through the Integration of Deep Learning and Reversible Data Hiding in Encrypted Images," *IEEE Internet Things J.*, vol. 13, no. 3, pp. 4564–4577, 2026. doi:10.1109/JIOT.2025.3635284.
 [2] A. Shamir, "How to share a secret," *Commun. ACM*, vol. 22, no. 11, pp. 612–613, 1979.
-[3] J. Yu et al., "Generative image inpainting with contextual attention," CVPR 2018 (GICA — replaced here).
-[4] Y. Zhang et al., "Image super-resolution using very deep residual channel attention networks," ECCV 2018 (RCAN — replaced here).
+[3] J. Yu et al., "Generative image inpainting with contextual attention," CVPR 2018 (GICA — optional backend with public pretrained weights).
+[4] Y. Zhang et al., "Image super-resolution using very deep residual channel attention networks," ECCV 2018 (RCAN — optional backend, retrained here on BOSSbase).
 [5] D. M. Thodi and J. J. Rodriguez, "Prediction-error based reversible watermarking," ICIP 2004 (MED predictor).
 [6] P. Bas, T. Filler, T. Pevný, "Break our steganographic system: The ins and outs of organizing BOSS," Information Hiding 2011 (BOSSbase).
 [7] OpenCV, NumPy, scikit-image documentation (library citations).

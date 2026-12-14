@@ -2,7 +2,7 @@
 
 A reproducible, research-oriented implementation of **progressive secret image sharing with reversible data hiding in encrypted images**, inspired by the PSS-DRDHEI paper.
 
-> **Important academic note:** this repository is a **simplified reproduction plus project extensions**. It does not claim to reproduce the paper's RCAN and GICA neural components exactly. The substitutions and extensions are documented in [`SPEC.md`](SPEC.md) and [`DEVIATIONS.md`](DEVIATIONS.md).
+> **Important academic note:** this repository is a **reproduction plus project extensions**. The paper's two neural networks are included as optional backends: an RCAN predictor trained here on BOSSbase with the paper's settings (the authors' weights are not public), and GICA loaded from public pretrained PyTorch weights. Neither is a byte-for-byte copy of the authors' models. The deterministic integer/Telea path remains the default and needs no PyTorch. The substitutions and extensions are documented in [`SPEC.md`](SPEC.md) and [`DEVIATIONS.md`](DEVIATIONS.md).
 
 ## At a glance
 
@@ -12,13 +12,14 @@ A reproducible, research-oriented implementation of **progressive secret image s
 | Image format | 8-bit grayscale, normalized to 512 × 512 |
 | Progressive outputs | LR preview, masked image, exact original |
 | Sensitive region | Manual, texture-, edge- or saliency-adaptive MSA rectangle |
-| Predictors | Bilinear, edge-directed, MED, RCAN-style fixed-point ablation, and automatic best-predictor selection |
-| Inpainting backends | Telea baseline and deterministic contextual multi-scale fallback |
+| Predictors | Bilinear, edge-directed, MED, RCAN-style fixed-point ablation, trained RCAN network (optional, PyTorch), and automatic best-predictor selection |
+| Inpainting backends | Telea baseline, deterministic contextual multi-scale fallback, and pretrained GICA (optional, PyTorch) |
+| Receiver safeguards | Predictor ID in every share, keyed self-check of the rebuilt image, and a rounding guard that makes RCAN exact across CPU and GPU |
 | Data hiding | Independent payload embedding with CRC validation |
 | Integrity | Keyed BLAKE2s share tags and invalid-share rejection |
 | Resilience extension | Masked/original recovery from any r valid shares |
 | Interfaces | FastAPI + React/Vite dashboard and Streamlit fallback |
-| Evaluation | E1–E22 CSV experiments and generated reports on eight bundled images |
+| Evaluation | E1–E22 CSV experiments and generated reports on eight bundled images; E23–E27 neural-network experiments run on a GPU notebook |
 
 ## Why this project matters
 
@@ -158,6 +159,29 @@ The project then extends the baseline with content-aware protection, compression
    - E22 writes every check to `results/E22.csv` and `GET /api/analysis/worked-examples` drives the
      dashboard's Worked examples step.
 
+12. **The paper's neural networks, made safe for exact recovery**
+   - **RCAN predictor** (`pss/rcan.py`, `models/rcan_x2_gray.pt`). The authors' weights are not public, so
+     it was trained here with the paper's settings: BOSSbase 1.01, 8,000/2,000 split, 5 groups x 5 blocks,
+     64 channels, L1 loss, Adam at 1e-4, 30,000 steps (`experiments/train_rcan.py`). Validation error on
+     the guessed pixels fell from 5.244 (edge-directed) to 4.251 grey levels, and the compressed residual was
+     6.3 % smaller on 20 of 20 unseen photos. In automatic mode RCAN won on 7 of the 8 bundled images (E23).
+   - **GICA inpainting** (`pss/gica.py`). The DeepFill v1 generator with contextual attention, loading the
+     pretrained weights of `daa233/generative-inpainting-pytorch` (MIT, see `licenses/`). Only the owner runs
+     it, so it cannot break exact recovery. E25 shows the trade-off the paper does not measure: GICA fills the
+     box with natural texture instead of a smooth smear, but costs 0.35-0.46 % more code bits than the
+     smooth fills, and was closer to the hidden pixels on only 2 of 8 images.
+   - **Predictor ID and self-check.** The header (now 24 bytes) stores a 32-bit ID of the predictor (for RCAN,
+     a hash of the weights file) and a keyed BLAKE2s check of the rebuilt image. A receiver with a different
+     model, or whose guess differs from the owner's, stops with a clear error instead of returning a wrong
+     image. E24 found that CPU and GPU RCAN guesses differ on 3 of 8 images; the self-check stopped all 3.
+   - **Rounding guard** (`pss/guard.py`). A float network's output only flips between devices when a pixel
+     sits next to a rounding edge. The owner stores the correct rounding for those few pixels at the end of
+     the shared code stream, so the receiver rebuilds the same guess on any device. The guard bytes are
+     counted when automatic mode compares predictors. E26 checks it on CPU vs GPU and sweeps its size; E27
+     repeats the predictor comparison on all 2,000 BOSSbase test photos.
+   - These parts need PyTorch, so they are run in a GPU notebook (Kaggle); without PyTorch the app and tests
+     fall back to the integer predictors and OpenCV fills.
+
 ## System architecture
 
 ```mermaid
@@ -203,9 +227,12 @@ sequenceDiagram
 ```text
 pss/                 Core algorithm implementation
   msa.py             MSA preparation, restoration, adaptive selection
-  inpainting.py      Telea and contextual multi-scale inpainting
+  inpainting.py      Telea, contextual multi-scale and GICA inpainting
+  gica.py            GICA (DeepFill v1) generator for pretrained weights
   deep_models.py     RCAN-style fixed-point predictor metadata/backend
-  predictor.py       Bilinear, edge-directed, MED, bicubic, RCAN-style predictors
+  predictor.py       Bilinear, edge-directed, MED, bicubic, RCAN-style and RCAN predictors, predictor IDs
+  rcan.py            RCAN network used by the trained predictor
+  guard.py           Rounding guard that keeps RCAN exact across devices
   pipeline.py        Owner encoding and progressive recovery
   sharing.py         GF(2⁸) pair sharing and reconstruction
   embed.py           Share expansion, headers, data hiding
@@ -219,7 +246,9 @@ pss/                 Core algorithm implementation
   worked_examples.py The paper's Figures 5 and 6 re-run through the pipeline's own functions
 api/                 FastAPI adapter used by the React dashboard
 web/                 React/Vite/TypeScript research dashboard
-experiments/         Reproducible E1–E22 experiment runner
+experiments/         Reproducible E1–E22 experiment runner, plus RCAN training and E23–E27 scripts
+models/              Trained RCAN weights (GICA weights are downloaded separately)
+licenses/            Licence of the code the GICA network follows
 tests/               Unit, integration, tamper, image, and extension tests
 verify_flow.py       One command that checks the whole flow end to end
 data/images/         Eight documented public sample substitutes
@@ -365,6 +394,25 @@ The runner writes:
 
 The eight bundled images are documented in [`data/README.md`](data/README.md). They are public sample substitutes, not the exact images from the paper.
 
+### Neural-network experiments (need PyTorch and a GPU)
+
+These run outside `run_all.py`, in a GPU notebook such as Kaggle:
+
+```bash
+python experiments/train_rcan.py --data boss            # train RCAN on BOSSbase (about 75 min on Kaggle's free GPU)
+python experiments/rcan_eval.py                         # E23 and E26
+python experiments/gica_eval.py                         # E25, needs models/gica_gen.pt
+python experiments/rcan_bossbase.py --data boss         # E27
+```
+
+| Output | Purpose |
+|---|---|
+| `E23_rcan_compare.csv` | Automatic predictor selection with RCAN on the eight bundled images, guard cost included |
+| `E24_rcan_determinism.csv` | CPU vs GPU RCAN guesses before the rounding guard, and what the self-check did |
+| `E25_gica_compare.csv`, `E25_gica_fill.png` | Telea, contextual and GICA fills: error inside the box, code bits, exact recovery, side-by-side picture |
+| `E26_rcan_guard.csv`, `E26_guard_sweep.csv` | CPU vs GPU receiver with the rounding guard, and guard size against guard width |
+| `E27_rcan_bossbase_test.csv` | RCAN against the three integer predictors on the 2,000 BOSSbase test photos |
+
 ## How to discuss the results
 
 The strongest claims supported by the implementation are:
@@ -387,15 +435,20 @@ The strongest claims supported by the implementation are:
   number at a time rather than as a description of the method - and the three values that do not agree are
   shown with the arithmetic inside the figure that explains them.
 - The contextual inpainting and RCAN-style predictor backends are deterministic and preserve exact Stage 3 recovery.
+- A trained RCAN predictor shrinks the residual stream, and exact recovery is protected by a predictor ID,
+  a keyed self-check and a rounding guard; E24 shows the CPU/GPU risk is real, E26 shows the guard removes it.
+- GICA gives a more natural Stage 2 image at a small, measured cost in code bits (E25).
 - Data-hider payloads are independently extracted and CRC-validated.
 
-Do not claim that the project reproduces RCAN or GICA exactly, or that the measured security metrics prove cryptographic security. Present those components as documented simplifications and interpret entropy, correlation, NPCR, and UACI as empirical measurements of generated shares.
+Do not claim that the RCAN and GICA models are the authors' own weights, or that the measured security metrics prove cryptographic security. Present RCAN as retrained with the paper's settings, GICA as a public pretrained model, and interpret entropy, correlation, NPCR, and UACI as empirical measurements of generated shares.
 
 ## Limitations and honest scope
 
-- The original trained RCAN and GICA weights are not bundled. The default path remains the
-  deterministic integer/Telea baseline; optional `rcan_style` and `contextual` modes are
-  reproducible architecture-inspired ablations, not exact neural-network reproduction claims.
+- The authors' RCAN and GICA weights are not public. RCAN was retrained here on BOSSbase with the
+  paper's settings; GICA uses third-party pretrained weights trained on colour ImageNet patches and
+  is fed grayscale images, which shows as blotchy texture on faces.
+- RCAN and GICA need PyTorch. The default path remains the deterministic integer/Telea baseline, which
+  runs without it; `rcan_style` and `contextual` stay as lightweight architecture-inspired ablations.
 - The eight images are public sample substitutes.
 - The original paper's comparison schemes are quoted where noted; they are not reimplemented.
 - The automatic MSA selector is a reproducible heuristic based on local texture, edges, or an
@@ -437,7 +490,7 @@ The visual hierarchy is designed for a live professor demonstration:
 The current implementation has been verified with:
 
 ```text
-Python test suite: 124 passed
+Python test suite: 127 passed; the RCAN and GICA tests are skipped without PyTorch and run in the GPU notebook
 React/Vite production build: successful
 Threshold-leakage enumeration: r-1 shares leave 256 uniform candidates, the r-th leaves exactly 1
 Runtime sweep: decryption grows near-linearly with pixel count, within the paper's O(n log2 n) bound

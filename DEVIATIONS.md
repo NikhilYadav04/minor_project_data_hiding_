@@ -7,9 +7,9 @@ paper. The following decisions are intentional:
    `0x11B` remains available for parametrized GF tests.
 2. Evaluation keys are sampled from `1..256-n`, avoiding zero and out-of-range points.
 3. The default path uses OpenCV Telea inpainting and integer predictors. Optional fidelity modes
-   add deterministic contextual multi-scale inpainting and an RCAN-style fixed-point predictor;
-   these are architecture-inspired ablations because the paper's trained GICA/RCAN weights are
-   not included.
+   add deterministic contextual multi-scale inpainting and an RCAN-style fixed-point predictor,
+   which are architecture-inspired ablations. The paper's actual networks are added as optional
+   PyTorch backends in item 21.
 4. The Huffman matching-rule width includes zero with `ceil(log2(max_len + 1))`.
 5. Canonical Huffman mode uses the high bit of the one-byte width marker as an internal format flag;
    the default paper-faithful format leaves that bit clear.
@@ -104,3 +104,27 @@ paper. The following decisions are intentional:
     difference too: the figure reads its 4×4 row-major and this project reads it block-major, which
     carries the same twelve symbols to the coder and so cannot change the compressed length, and that
     row is classified as a convention rather than as a disagreement.
+
+21. The paper's two networks are included as optional PyTorch backends, with three safeguards the paper
+    does not have.
+    - **RCAN** (`pss/rcan.py`) is retrained here because the authors' weights are not public. It uses
+      the paper's settings (BOSSbase 1.01, 8,000/2,000 split, 5 groups x 5 blocks, 64 channels, L1,
+      Adam 1e-4). Two small choices are this project's own: a nearest-neighbour skip so the network
+      only learns the detail on top of the preview, and 96 x 96 training patches for 30,000 steps.
+      The known LR pixels are copied back into the output, as in the paper's Eq. 7.
+    - **GICA** (`pss/gica.py`) is the DeepFill v1 generator with contextual attention, loading the
+      pretrained weights of `daa233/generative-inpainting-pytorch` (MIT licence, kept in `licenses/`).
+      Those weights were trained on colour ImageNet patches; grayscale input is copied to three channels,
+      the hole is filled inside a 256 x 256 window around it, and only the hole is written back.
+    - **Predictor ID and self-check.** The paper tells the receiver which predictor to use out of band and
+      assumes its network gives the same output everywhere. Here the header grows from 16 to 24 bytes to
+      store a 32-bit predictor ID (for RCAN, a hash of the weights file) and a keyed BLAKE2s check of the
+      rebuilt Stage 2 image; both are covered by the share tag. E24 measured CPU and GPU RCAN guesses
+      differing on 3 of 8 images, and the self-check stopped all 3 instead of returning a wrong image.
+    - **Rounding guard** (`pss/guard.py`). The owner lists the RCAN pixels whose float output lies within
+      a small width of a rounding edge and stores their correct rounding after the padded code bits in the
+      shared code stream, so the header is unchanged and the guard is split and tagged like the code.
+      Automatic selection counts the guard bytes. E26 checks a GPU receiver against a CPU owner and sweeps
+      the guard width; E27 repeats the predictor comparison on the 2,000 BOSSbase test photos.
+    - These backends are optional: without PyTorch the predictor and fill lists fall back to the integer
+      predictors and OpenCV fills, and the RCAN/GICA tests are skipped.
