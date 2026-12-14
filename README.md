@@ -177,8 +177,12 @@ The project then extends the baseline with content-aware protection, compression
    - **Rounding guard** (`pss/guard.py`). A float network's output only flips between devices when a pixel
      sits next to a rounding edge. The owner stores the correct rounding for those few pixels at the end of
      the shared code stream, so the receiver rebuilds the same guess on any device. The guard bytes are
-     counted when automatic mode compares predictors. E26 checks it on CPU vs GPU and sweeps its size; E27
-     repeats the predictor comparison on all 2,000 BOSSbase test photos.
+     counted when automatic mode compares predictors. The width is 2^-10 grey levels, four times the
+     largest CPU/GPU difference measured (2.44e-4 over 100 photos), and costs about 770 bytes per image.
+     With it, the GPU receiver was exact on all 8 bundled images (E26), including the 3 the self-check had
+     stopped, and on all 100 checked BOSSbase photos, 58 of which had a differing pixel without it (E27).
+   - **On the 2,000 BOSSbase test photos (E27)** RCAN was 7.33 % smaller than edge-directed and, guard
+     included, 4.37 % smaller than the best integer predictor of each image, winning on 1,983 of 2,000.
    - These parts need PyTorch, so they are run in a GPU notebook (Kaggle); without PyTorch the app and tests
      fall back to the integer predictors and OpenCV fills.
 
