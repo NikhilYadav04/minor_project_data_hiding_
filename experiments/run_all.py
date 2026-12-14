@@ -1123,7 +1123,7 @@ def write_final_report(images):
         "- Stage 1, Stage 2, and Stage 3 exactness are checked by array equality.",
         "- E7 re-encodes every image at eleven protected areas and reports where the free room, the MSA stream and the residual stream sit relative to the 7 bpp ceiling.",
         "- E12 places the MSA automatically from texture, edges or an Itti-Koch saliency map and scores every placement against a hand annotation with IoU.",
-        "- E20 damages every subset of up to n-1 shares, so the point where the surviving clean shares fall below the threshold is measured, and it states the 32-bit tag's real strength instead of assuming it is secure.",
+        "- E20 damages every subset of up to n-1 shares, so the point where the surviving clean shares fall below the threshold is measured, and it states the 64-bit tag's real strength instead of assuming it is secure.",
         "- E21 runs every image once through the whole pipeline and prints the columns in the paper's table shape, with the published rates beside the measured ones rather than quoted in prose.",
         "- E21 also places this implementation's measured average inside the paper's Table III comparison and restates each Table IV property with the experiment that backs our column.",
         "- E22 re-runs the paper's own Figures 5 and 6 through this implementation's sharing, residual, Huffman and expansion code, and names the cells where the figures disagree with their own arithmetic.",

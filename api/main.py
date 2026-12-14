@@ -611,8 +611,8 @@ def analyse_robustness(request: RobustnessRequest) -> dict:
             f"Every one of the {sum(group['inScope'] for group in summary)} tampers that reached the tagged bytes was "
             f"detected, and the {sum(group['outOfScope'] for group in summary)} that slipped through edited pixels the "
             f"receiver never reads, where recovery stayed exact. The tag is {TAG_BITS} bits: "
-            f"{tag['guess_accepts']} of {tag['guess_trials']} blind guesses landed, but a collision search needs only "
-            f"about {tag['birthday_search_attempts']:,} attempts, so widen it before trusting this against a real attacker."
+            f"{tag['guess_accepts']} of {tag['guess_trials']} blind guesses landed, and a collision search needs "
+            f"about {tag['birthday_search_attempts']:,} attempts."
             if first_refusal is not None else
             f"Every subset recovered. The tag is {TAG_BITS} bits: {tag['guess_accepts']} of {tag['guess_trials']} blind "
             f"guesses landed, and a collision search needs about {tag['birthday_search_attempts']:,} attempts."

@@ -95,9 +95,9 @@ def test_tag_strength_states_its_own_bound(image64):
     keys = KeyBundle(4005)
     output = owner_encode(image64, (8, 8, 12, 10), keys, "med")
     result = tag_strength(output.final_shares[0], 0, keys, trials=128)
-    assert result["tag_bits"] == 32
+    assert result["tag_bits"] == 64
     assert result["guess_accepts"] == 0
     assert result["guess_trials"] == 128
-    assert result["birthday_search_attempts"] == 65536
-    assert result["blind_guess_success"] == pytest.approx(2 ** -32)
+    assert result["birthday_search_attempts"] == 2 ** 32
+    assert result["blind_guess_success"] == pytest.approx(2 ** -64)
     assert result["replayed_tag_rejected"] is True

@@ -18,7 +18,7 @@ from .embed import set_auth_tag
 from .keys import KeyBundle
 from .pipeline import recover_available
 
-TAG_BITS = 32
+TAG_BITS = 64
 
 
 def damage_share(share: np.ndarray, pixels: int = 5, seed: int = 0) -> np.ndarray:
@@ -119,9 +119,8 @@ def tag_strength(
 
     The tamper used here is one that provably changes the tagged bytes, so a guess that lands is a
     genuine forgery rather than an out-of-scope edit. The tag is a keyed BLAKE2s digest truncated to
-    32 bits: a blind guess succeeds with probability 2^-32 and a chosen-message collision search
-    needs roughly 2^16 attempts. That is enough to stop honest receivers and accidental edits, not
-    enough to stop a determined attacker who can query the tag oracle.
+    64 bits: a blind guess succeeds with probability 2^-64 and a chosen-message collision search
+    needs roughly 2^32 attempts.
     """
     key = keys.auth_seed(share_index)
     tampered = in_scope_damage(share, share_index, seed=seed)

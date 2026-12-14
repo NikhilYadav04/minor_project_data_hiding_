@@ -68,7 +68,7 @@ The suite covers:
   boundary.
 - Itti-Koch saliency window selection, its IoU and saliency-mass scoring against the hand annotation,
   and the annotation's coverage of all eight images.
-- The damaged-share sweep: in-scope tamper detection, out-of-scope byte-exactness, and the 4-byte
+- The damaged-share sweep: in-scope tamper detection, out-of-scope byte-exactness, and the 8-byte
   tag width, blind-guess and replay measurements.
 - The batch engine: paper table columns per image, the summary means, the paper's quoted eight rates
   and their published average, and the fallback window for an unannotated image.
@@ -221,7 +221,7 @@ area, with the MSA stream cost, the residual stream cost, the free room left and
 still recovered exactly. `E20.csv` contains the damaged-share sweep: one row per damaged subset of
 every image, with the shares that still pass the tag check, whether recovery was attempted, whether
 Stage 3 stayed byte-exact, and the tampers split by whether they reach the bytes the tag covers.
-`E20_tags.csv` records the measured strength of the 4-byte digest per share.
+`E20_tags.csv` records the measured strength of the 8-byte digest per share.
 `E21.csv` contains one complete pipeline pass per bundled image in the column shape of the paper's
 Tables I-III, with the paper's published rate for the same image carried in `quoted_bpp`.
 `E22.csv` contains one row per printed quantity in Figures 5 and 6 - what the paper shows, what this
@@ -417,7 +417,7 @@ Verify this flow:
 16. In **Robustness beyond one bad share**, click **Run sweep**. Every subset of up to n−1 shares of
     your own job is damaged and re-recovered; the bars should split into exact recoveries, threshold
     refusals and tampers that never reached the tagged bytes, the counts of exact plus refused should
-    equal the subsets at each damage level, and the verdict should name the 32-bit tag.
+    equal the subsets at each damage level, and the verdict should name the 64-bit tag.
 17. Open **Batch tables** and click **Run all eight images**. It takes about fifteen seconds and needs
     no uploaded job: the table should list all eight bundled images with a measured and a published
     rate side by side, every exactness cell should read `yes`, including the damaged-share rows, and
