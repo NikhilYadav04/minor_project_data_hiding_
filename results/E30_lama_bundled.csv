@@ -1,0 +1,129 @@
+image,box,fill,box_mean_abs_error,box_psnr_db,box_lpips,code_bits,predictor,exact
+airplane,reference,telea,36.104,14.496,0.2208,816583,rcan2,True
+airplane,reference,contextual,37.868,14.111,0.2764,815817,rcan2,True
+airplane,reference,gica,51.282,11.358,0.4378,819553,rcan2,True
+airplane,reference,lama,52.529,11.394,0.3079,819369,rcan2,True
+airplane,random 1,telea,16.522,21.014,0.8483,,,
+airplane,random 1,contextual,16.555,21.059,0.9011,,,
+airplane,random 1,gica,18.839,20.375,0.3311,,,
+airplane,random 1,lama,17.586,21.237,0.0607,,,
+airplane,random 2,telea,4.168,32.343,0.1241,,,
+airplane,random 2,contextual,3.94,32.672,0.1415,,,
+airplane,random 2,gica,5.448,30.877,0.1016,,,
+airplane,random 2,lama,3.529,33.248,0.0429,,,
+airplane,random 3,telea,34.769,10.827,0.2874,,,
+airplane,random 3,contextual,26.672,12.74,0.2674,,,
+airplane,random 3,gica,12.578,17.906,0.0422,,,
+airplane,random 3,lama,8.69,21.528,0.0312,,,
+baboon,reference,telea,17.964,19.303,0.1949,592221,rcan2,True
+baboon,reference,contextual,19.458,19.09,0.196,590998,rcan2,True
+baboon,reference,gica,21.201,18.533,0.291,593684,rcan2,True
+baboon,reference,lama,12.217,23.411,0.1471,595423,rcan2,True
+baboon,random 1,telea,13.418,21.582,0.2135,,,
+baboon,random 1,contextual,12.741,21.618,0.1783,,,
+baboon,random 1,gica,5.016,32.239,0.0165,,,
+baboon,random 1,lama,4.095,33.036,0.0094,,,
+baboon,random 2,telea,10.985,24.568,0.1364,,,
+baboon,random 2,contextual,11.646,24.149,0.1145,,,
+baboon,random 2,gica,10.048,25.537,0.3685,,,
+baboon,random 2,lama,7.122,28.783,0.0496,,,
+baboon,random 3,telea,9.222,25.121,0.0888,,,
+baboon,random 3,contextual,8.988,25.477,0.0981,,,
+baboon,random 3,gica,4.283,33.047,0.0231,,,
+baboon,random 3,lama,3.103,35.922,0.0065,,,
+boat,reference,telea,8.099,23.765,0.3934,503486,rcan2,True
+boat,reference,contextual,8.508,23.487,0.4061,500824,rcan2,True
+boat,reference,gica,11.024,23.004,0.2411,503397,rcan2,True
+boat,reference,lama,6.824,25.166,0.2964,502683,rcan2,True
+boat,random 1,telea,1.718,40.924,0.0111,,,
+boat,random 1,contextual,0.979,46.009,0.013,,,
+boat,random 1,gica,4.031,34.771,0.1158,,,
+boat,random 1,lama,0.85,47.073,0.0024,,,
+boat,random 2,telea,26.143,15.872,0.4394,,,
+boat,random 2,contextual,24.388,16.318,0.5213,,,
+boat,random 2,gica,27.9,15.069,0.1391,,,
+boat,random 2,lama,18.28,18.314,0.1182,,,
+boat,random 3,telea,22.216,15.946,0.442,,,
+boat,random 3,contextual,22.712,16.024,0.4718,,,
+boat,random 3,gica,10.285,23.779,0.1947,,,
+boat,random 3,lama,4.219,28.508,0.0994,,,
+couple,reference,telea,25.605,17.731,0.2894,719901,rcan2,True
+couple,reference,contextual,27.428,16.905,0.3834,719482,rcan2,True
+couple,reference,gica,28.571,16.662,0.2538,721836,rcan2,True
+couple,reference,lama,21.829,18.887,0.1223,723800,rcan2,True
+couple,random 1,telea,10.847,21.378,0.1526,,,
+couple,random 1,contextual,11.572,21.815,0.1803,,,
+couple,random 1,gica,10.85,20.04,0.164,,,
+couple,random 1,lama,10.276,20.044,0.1321,,,
+couple,random 2,telea,22.415,17.122,0.1874,,,
+couple,random 2,contextual,21.524,17.52,0.1671,,,
+couple,random 2,gica,22.953,15.8,0.1407,,,
+couple,random 2,lama,20.81,14.925,0.0782,,,
+couple,random 3,telea,34.49,13.533,0.1979,,,
+couple,random 3,contextual,34.363,13.551,0.2508,,,
+couple,random 3,gica,23.185,17.491,0.2388,,,
+couple,random 3,lama,17.371,18.956,0.0947,,,
+elaine,reference,telea,20.863,19.12,0.4224,745656,rcan2,True
+elaine,reference,contextual,21.667,18.976,0.4471,745143,rcan2,True
+elaine,reference,gica,26.56,17.187,0.2292,749885,rcan2,True
+elaine,reference,lama,24.478,17.709,0.2578,750716,rcan2,True
+elaine,random 1,telea,21.477,16.041,0.148,,,
+elaine,random 1,contextual,23.853,15.01,0.2516,,,
+elaine,random 1,gica,21.068,17.007,0.1146,,,
+elaine,random 1,lama,18.553,17.317,0.0691,,,
+elaine,random 2,telea,5.34,27.298,0.36,,,
+elaine,random 2,contextual,3.826,31.696,0.3028,,,
+elaine,random 2,gica,6.724,30.073,0.1009,,,
+elaine,random 2,lama,3.539,33.079,0.059,,,
+elaine,random 3,telea,15.13,17.646,0.2245,,,
+elaine,random 3,contextual,14.734,19.056,0.3847,,,
+elaine,random 3,gica,21.06,15.217,0.1345,,,
+elaine,random 3,lama,17.252,16.638,0.0646,,,
+man,reference,telea,33.952,14.458,0.3398,821666,rcan2,True
+man,reference,contextual,35.123,14.611,0.4979,821502,rcan2,True
+man,reference,gica,23.163,17.945,0.3709,822742,rcan2,True
+man,reference,lama,18.884,18.74,0.0985,823356,rcan2,True
+man,random 1,telea,29.412,13.685,0.435,,,
+man,random 1,contextual,31.231,13.351,0.4469,,,
+man,random 1,gica,25.767,14.815,0.1857,,,
+man,random 1,lama,18.537,18.219,0.0902,,,
+man,random 2,telea,3.973,34.172,0.5965,,,
+man,random 2,contextual,3.666,34.726,0.6493,,,
+man,random 2,gica,4.387,33.31,0.107,,,
+man,random 2,lama,4.538,33.035,0.0256,,,
+man,random 3,telea,58.778,9.176,0.3831,,,
+man,random 3,contextual,57.761,9.547,0.4292,,,
+man,random 3,gica,52.355,9.659,0.1858,,,
+man,random 3,lama,44.512,10.558,0.1558,,,
+peppers,reference,telea,44.747,11.957,0.3813,699393,rcan2,True
+peppers,reference,contextual,42.781,12.11,0.4438,698952,rcan2,True
+peppers,reference,gica,47.552,11.588,0.3332,703766,rcan2,True
+peppers,reference,lama,42.271,12.743,0.2152,705036,rcan2,True
+peppers,random 1,telea,26.501,15.718,0.3848,,,
+peppers,random 1,contextual,20.368,18.603,0.4422,,,
+peppers,random 1,gica,12.65,22.677,0.1635,,,
+peppers,random 1,lama,10.975,24.216,0.0287,,,
+peppers,random 2,telea,19.419,16.203,0.2144,,,
+peppers,random 2,contextual,23.425,15.202,0.2528,,,
+peppers,random 2,gica,9.915,23.515,0.0769,,,
+peppers,random 2,lama,4.431,27.817,0.0713,,,
+peppers,random 3,telea,16.377,21.494,0.4844,,,
+peppers,random 3,contextual,15.94,21.704,0.56,,,
+peppers,random 3,gica,18.595,20.442,0.2305,,,
+peppers,random 3,lama,14.528,22.453,0.0745,,,
+sailboat,reference,telea,11.367,21.986,0.1909,489924,two_pass,True
+sailboat,reference,contextual,11.695,21.534,0.2616,488233,two_pass,True
+sailboat,reference,gica,9.786,24.437,0.1239,489585,two_pass,True
+sailboat,reference,lama,8.545,23.708,0.1268,491518,two_pass,True
+sailboat,random 1,telea,3.398,33.599,0.2771,,,
+sailboat,random 1,contextual,2.536,34.909,0.3162,,,
+sailboat,random 1,gica,3.598,33.823,0.2458,,,
+sailboat,random 1,lama,2.348,37.276,0.0467,,,
+sailboat,random 2,telea,3.453,34.528,0.3786,,,
+sailboat,random 2,contextual,2.84,35.68,0.3845,,,
+sailboat,random 2,gica,3.01,35.759,0.2136,,,
+sailboat,random 2,lama,2.887,36.573,0.033,,,
+sailboat,random 3,telea,2.925,35.92,0.2173,,,
+sailboat,random 3,contextual,3.337,34.441,0.2409,,,
+sailboat,random 3,gica,4.462,32.975,0.0754,,,
+sailboat,random 3,lama,2.414,37.888,0.0247,,,
