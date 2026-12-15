@@ -12,14 +12,14 @@ A reproducible, research-oriented implementation of **progressive secret image s
 | Image format | 8-bit grayscale, normalized to 512 × 512 |
 | Progressive outputs | LR preview, masked image, exact original |
 | Sensitive region | Manual, texture-, edge- or saliency-adaptive MSA rectangle |
-| Predictors | Bilinear, edge-directed, MED, RCAN-style fixed-point ablation, trained RCAN network (optional, PyTorch), and automatic best-predictor selection |
+| Predictors | Bilinear, edge-directed, MED, RCAN-style fixed-point ablation, integer two-pass, trained RCAN and RCAN two-pass networks (optional, PyTorch or ONNX Runtime), and automatic best-predictor selection |
 | Inpainting backends | Telea baseline, deterministic contextual multi-scale fallback, and pretrained GICA (optional, PyTorch) |
 | Receiver safeguards | Predictor ID in every share, keyed self-check of the rebuilt image, and a rounding guard that makes RCAN exact across CPU and GPU |
 | Data hiding | Independent payload embedding with CRC validation |
 | Integrity | Keyed BLAKE2s share tags and invalid-share rejection |
 | Resilience extension | Masked/original recovery from any r valid shares |
 | Interfaces | FastAPI + React/Vite dashboard and Streamlit fallback |
-| Evaluation | E1–E22 CSV experiments and generated reports on eight bundled images; E23–E28 neural-network experiments run on a GPU notebook and a laptop |
+| Evaluation | E1–E22 CSV experiments and generated reports on eight bundled images; E23–E29 neural-network experiments run on a GPU notebook and a laptop |
 
 ## Why this project matters
 
@@ -189,6 +189,18 @@ The project then extends the baseline with content-aware protection, compression
      the guard; with it, PyTorch-to-ONNX and ONNX-to-GPU were exact on all 8 (E28). In the two-machine
      test, shares were made on a laptop with ONNX Runtime and recovered on Kaggle's GPU with PyTorch:
      exact on all 8.
+   - **Two-pass prediction (not in the paper)** (`pss/two_pass.py`). The receiver decodes every residual
+     before it predicts, so the diagonal pixel of each 2x2 block can be rebuilt first and then used to guess
+     the other two, which then have four true neighbours one pixel away. `two_pass` does this with a simple
+     integer rule; `rcan2` uses RCAN for the diagonal and a second trained network
+     (`models/rcan_pass2_gray.pt`, 1.27 M parameters, same data and settings, `experiments/train_pass2.py`)
+     for the other two. One guard covers both passes and the share format is unchanged. On the 2,000
+     BOSSbase test photos (E29), guard included, `rcan2` was 6.58 % smaller than RCAN and 10.83 % smaller
+     than the best integer predictor of each image, smaller on all 2,000 (per image 1.56-22.25 % below
+     RCAN), and 12.87 % smaller than edge-directed. Its guard averaged 454 bytes. CPU owner and GPU receiver
+     were exact on all 100 checked photos, 46 of which had a differing pixel without the guard. On the 8
+     bundled images automatic mode picked `rcan2` on 7 and `two_pass` on sailboat, and the GPU receiver
+     was exact on all 8.
    - Training, GICA and the GPU tests need PyTorch, so they are run in a GPU notebook (Kaggle); with
      neither PyTorch nor ONNX Runtime the app and tests fall back to the integer predictors and OpenCV fills.
 
@@ -256,7 +268,7 @@ pss/                 Core algorithm implementation
   worked_examples.py The paper's Figures 5 and 6 re-run through the pipeline's own functions
 api/                 FastAPI adapter used by the React dashboard
 web/                 React/Vite/TypeScript research dashboard
-experiments/         Reproducible E1–E22 experiment runner, plus RCAN training and E23–E28 scripts
+experiments/         Reproducible E1–E22 experiment runner, plus RCAN training and E23–E29 scripts
 models/              Trained RCAN weights (GICA weights are downloaded separately)
 licenses/            Licence of the code the GICA network follows
 tests/               Unit, integration, tamper, image, and extension tests
@@ -418,6 +430,9 @@ python experiments/export_onnx.py                       # writes models/rcan_x2_
 python experiments/onnx_eval.py same                    # E28, PyTorch and ONNX on one machine
 python experiments/onnx_eval.py make                    # on a laptop: shares made with ONNX Runtime
 python experiments/onnx_eval.py check                   # on the GPU: recover those shares with PyTorch
+python experiments/train_pass2.py --data boss           # train the second-pass network (about 41 min)
+python experiments/two_pass_eval.py boss --data boss    # E29 on the 2,000 test photos
+python experiments/two_pass_eval.py bundled             # E29 on the eight bundled images
 ```
 
 | Output | Purpose |
@@ -428,6 +443,8 @@ python experiments/onnx_eval.py check                   # on the GPU: recover th
 | `E26_rcan_guard.csv`, `E26_guard_sweep.csv` | CPU vs GPU receiver with the rounding guard, and guard size against guard width |
 | `E27_rcan_bossbase_test.csv` | RCAN against the three integer predictors on the 2,000 BOSSbase test photos |
 | `E28_onnx_same_machine.csv`, `E28_cross_machine.csv`, `E28_shares/` | PyTorch vs ONNX Runtime receivers, and laptop-made shares recovered on a GPU |
+| `E29_two_pass_probe.csv` | First check of two-pass prediction with simple rules on the eight bundled images |
+| `E29_two_pass_bossbase.csv`, `E29_two_pass_bundled.csv` | Two-pass prediction (`two_pass`, `rcan2`) against RCAN and the integer predictors, guard included, with the CPU vs GPU check |
 
 ## How to discuss the results
 
