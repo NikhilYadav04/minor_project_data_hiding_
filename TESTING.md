@@ -780,6 +780,7 @@ pip install lpips
 wget -O models/lama_fp32.onnx https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx
 python experiments/lama_eval.py bundled                # E30
 python experiments/lama_eval.py boss --data boss       # E30
+python experiments/ensemble_eval.py --data boss        # E31
 ```
 
 For the two-machine part of E28, run `python experiments/onnx_eval.py make` on a laptop with

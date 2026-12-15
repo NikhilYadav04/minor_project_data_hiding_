@@ -19,7 +19,7 @@ A reproducible, research-oriented implementation of **progressive secret image s
 | Integrity | Keyed BLAKE2s share tags and invalid-share rejection |
 | Resilience extension | Masked/original recovery from any r valid shares |
 | Interfaces | FastAPI + React/Vite dashboard and Streamlit fallback |
-| Evaluation | E1–E22 CSV experiments and generated reports on eight bundled images; E23–E30 neural-network experiments run on a GPU notebook and a laptop |
+| Evaluation | E1–E22 CSV experiments and generated reports on eight bundled images; E23–E31 neural-network experiments run on a GPU notebook and a laptop |
 
 ## Why this project matters
 
@@ -201,6 +201,10 @@ The project then extends the baseline with content-aware protection, compression
      were exact on all 100 checked photos, 46 of which had a differing pixel without the guard. On the 8
      bundled images automatic mode picked `rcan2` on 7 and `two_pass` on sailboat, and the GPU receiver
      was exact on all 8.
+   - **Self-ensemble, tried and not adopted (E31).** Averaging each network over 8 flips and rotations
+     (with a one-pixel shift so the known pixels stay on their lattice) made `rcan2` only 0.31 % smaller on
+     200 BOSSbase test photos (smaller on 181 of 200), while the network time per image rose from 291 ms to
+     2,288 ms on the GPU. The gain does not justify eight times the work, so it is not a predictor option.
    - **LaMa inpainting (newer than the paper's GICA)** (`pss/lama.py`). The pretrained big-LaMa network
      (2021, Fourier convolutions, Apache-2.0) run through ONNX Runtime from the Carve/LaMa-ONNX export
      (`models/lama_fp32.onnx`, 208 MB, not stored in git). Only the owner runs it. On 200 BOSSbase test photos
@@ -277,7 +281,7 @@ pss/                 Core algorithm implementation
   worked_examples.py The paper's Figures 5 and 6 re-run through the pipeline's own functions
 api/                 FastAPI adapter used by the React dashboard
 web/                 React/Vite/TypeScript research dashboard
-experiments/         Reproducible E1–E22 experiment runner, plus RCAN training and E23–E30 scripts
+experiments/         Reproducible E1–E22 experiment runner, plus RCAN training and E23–E31 scripts
 models/              Trained RCAN weights (GICA weights are downloaded separately)
 licenses/            Licence of the code the GICA network follows
 tests/               Unit, integration, tamper, image, and extension tests
@@ -446,6 +450,7 @@ pip install onnxruntime lpips
 wget -O models/lama_fp32.onnx https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx
 python experiments/lama_eval.py bundled                 # E30 on the eight bundled images
 python experiments/lama_eval.py boss --data boss        # E30 on 200 BOSSbase test photos
+python experiments/ensemble_eval.py --data boss         # E31, 8-way self-ensemble of rcan2
 ```
 
 | Output | Purpose |
@@ -459,6 +464,7 @@ python experiments/lama_eval.py boss --data boss        # E30 on 200 BOSSbase te
 | `E29_two_pass_probe.csv` | First check of two-pass prediction with simple rules on the eight bundled images |
 | `E29_two_pass_bossbase.csv`, `E29_two_pass_bundled.csv` | Two-pass prediction (`two_pass`, `rcan2`) against RCAN and the integer predictors, guard included, with the CPU vs GPU check |
 | `E30_lama_bundled.csv`, `E30_lama_bossbase.csv`, `E30_lama_fill.png` | Telea, contextual, GICA and LaMa fills: box error, PSNR, LPIPS, code bits, exact recovery, side-by-side picture |
+| `E31_self_ensemble.csv` | `rcan2` with and without 8-way flip averaging on each pass, guard included |
 
 ## How to discuss the results
 
