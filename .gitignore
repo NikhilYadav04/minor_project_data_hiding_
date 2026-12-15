@@ -66,3 +66,4 @@ demo_input.png
 out/
 verify_out/
 scratch/
+models/lama_fp32.onnx

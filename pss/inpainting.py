@@ -76,4 +76,7 @@ def inpaint(image: np.ndarray, mask: np.ndarray, method: str = "telea") -> np.nd
     if method == "gica":
         from .gica import gica_inpaint
         return gica_inpaint(image, mask)
-    raise ValueError("inpainting method must be 'telea', 'contextual' or 'gica'")
+    if method == "lama":
+        from .lama import lama_inpaint
+        return lama_inpaint(image, mask)
+    raise ValueError("inpainting method must be 'telea', 'contextual', 'gica' or 'lama'")
