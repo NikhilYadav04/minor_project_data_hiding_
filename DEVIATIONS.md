@@ -137,5 +137,9 @@ paper. The following decisions are intentional:
       trained network uses it to guess the other two; the receiver can do this because it decodes all
       residuals before predicting. One guard covers both passes. On 2,000 BOSSbase test photos it was
       6.58 % smaller than RCAN and smaller on all 2,000 (E29).
+    - **LaMa fill (an addition).** The paper uses GICA (DeepFill v1). A newer pretrained network, LaMa, is
+      offered as a further option through ONNX Runtime. On 200 BOSSbase photos it gave lower box error than
+      GICA on 177 and a lower LPIPS on 176, for about 0.4 % more code bits than Telea (E30). GICA is kept so
+      the paper's choice can still be reproduced.
     - These backends are optional: without PyTorch or ONNX Runtime the predictor and fill lists fall back to the integer
       predictors and OpenCV fills, and the RCAN/GICA tests are skipped.
