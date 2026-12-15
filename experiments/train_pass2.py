@@ -65,17 +65,24 @@ def main() -> None:
     parser.add_argument("--steps", type=int, default=30000)
     parser.add_argument("--out", type=Path, default=PASS_TWO_WEIGHTS)
     parser.add_argument("--overfit", action="store_true")
+    parser.add_argument("--resume", type=Path)
+    parser.add_argument("--cosine", action="store_true")
+    parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
 
-    torch.manual_seed(0)
-    rng = np.random.default_rng(0)
+    torch.manual_seed(args.seed)
+    rng = np.random.default_rng(args.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     train, val = load_images(args.data)
     val = val[:VAL_IMAGES]
     print(f"device {device}, train {len(train)}, val {len(val)}, image size {train.shape[1:]}")
 
     model = PassTwo().to(device)
+    if args.resume:
+        model.load_state_dict(torch.load(args.resume, map_location=device, weights_only=True))
+        print(f"resumed from {args.resume}")
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-4)
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, args.steps, eta_min=1e-6) if args.cosine else None
     print(f"parameters {sum(p.numel() for p in model.parameters()):,}")
 
     if args.overfit:
@@ -100,12 +107,14 @@ def main() -> None:
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
+        if schedule:
+            schedule.step()
         if step % 1000 == 0:
             error, _ = validate(model, val, device)
             if error < best:
                 best = error
                 torch.save(model.state_dict(), args.out)
-            print(f"step {step} train {loss.item() * 255:.3f} val {error:.3f} best {best:.3f} {time.time() - start:.0f}s")
+            print(f"step {step} train {loss.item() * 255:.3f} val {error:.3f} best {best:.3f} lr {optimizer.param_groups[0]['lr']:.1e} {time.time() - start:.0f}s")
 
     totals = {"edge_directed": 0, "rcan": 0, "two_pass": 0, "rcan2": 0}
     wins = 0
