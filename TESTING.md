@@ -776,6 +776,10 @@ python experiments/train_pass2.py --data boss --overfit
 python experiments/train_pass2.py --data boss
 python experiments/two_pass_eval.py boss --data boss   # E29
 python experiments/two_pass_eval.py bundled            # E29
+pip install lpips
+wget -O models/lama_fp32.onnx https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx
+python experiments/lama_eval.py bundled                # E30
+python experiments/lama_eval.py boss --data boss       # E30
 ```
 
 For the two-machine part of E28, run `python experiments/onnx_eval.py make` on a laptop with
@@ -796,6 +800,8 @@ What to check:
 - `E29_two_pass_bossbase.csv`: the summary gives `rcan2` against RCAN and the best integer predictor
   (guard included) and the CPU vs GPU check; `E29_two_pass_bundled.csv`: `exact` and
   `gpu_receiver_rcan2` are `True`/`exact` on every image.
+- `E30_lama_bundled.csv`: `exact` is `True` for every fill; the printed summaries give box error, PSNR
+  and LPIPS per fill, and `E30_lama_fill.png` shows the fills side by side.
 
 To retrain RCAN from scratch (about 75 minutes on Kaggle's free GPU), first check that it can
 overfit one batch, then train:

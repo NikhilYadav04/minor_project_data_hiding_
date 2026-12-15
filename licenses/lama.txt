@@ -1,0 +1,9 @@
+LaMa: Resolution-robust Large Mask Inpainting with Fourier Convolutions
+Suvorov et al., WACV 2022. Code and big-lama weights: https://github.com/advimman/lama
+ONNX export used here: https://huggingface.co/Carve/LaMa-ONNX (lama_fp32.onnx)
+
+Both are released under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+
+The model file is not included in this repository. pss/lama.py loads it from
+models/lama_fp32.onnx after the user downloads it from the address above.

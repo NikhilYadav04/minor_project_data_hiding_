@@ -13,13 +13,13 @@ A reproducible, research-oriented implementation of **progressive secret image s
 | Progressive outputs | LR preview, masked image, exact original |
 | Sensitive region | Manual, texture-, edge- or saliency-adaptive MSA rectangle |
 | Predictors | Bilinear, edge-directed, MED, RCAN-style fixed-point ablation, integer two-pass, trained RCAN and RCAN two-pass networks (optional, PyTorch or ONNX Runtime), and automatic best-predictor selection |
-| Inpainting backends | Telea baseline, deterministic contextual multi-scale fallback, and pretrained GICA (optional, PyTorch) |
+| Inpainting backends | Telea baseline, deterministic contextual multi-scale fallback, pretrained GICA (optional, PyTorch) and pretrained LaMa (optional, ONNX Runtime) |
 | Receiver safeguards | Predictor ID in every share, keyed self-check of the rebuilt image, and a rounding guard that makes RCAN exact across CPU and GPU |
 | Data hiding | Independent payload embedding with CRC validation |
 | Integrity | Keyed BLAKE2s share tags and invalid-share rejection |
 | Resilience extension | Masked/original recovery from any r valid shares |
 | Interfaces | FastAPI + React/Vite dashboard and Streamlit fallback |
-| Evaluation | E1–E22 CSV experiments and generated reports on eight bundled images; E23–E29 neural-network experiments run on a GPU notebook and a laptop |
+| Evaluation | E1–E22 CSV experiments and generated reports on eight bundled images; E23–E30 neural-network experiments run on a GPU notebook and a laptop |
 
 ## Why this project matters
 
@@ -201,6 +201,15 @@ The project then extends the baseline with content-aware protection, compression
      were exact on all 100 checked photos, 46 of which had a differing pixel without the guard. On the 8
      bundled images automatic mode picked `rcan2` on 7 and `two_pass` on sailboat, and the GPU receiver
      was exact on all 8.
+   - **LaMa inpainting (newer than the paper's GICA)** (`pss/lama.py`). The pretrained big-LaMa network
+     (2021, Fourier convolutions, Apache-2.0) run through ONNX Runtime from the Carve/LaMa-ONNX export
+     (`models/lama_fp32.onnx`, 208 MB, not stored in git). Only the owner runs it. On 200 BOSSbase test photos
+     with one random 40-96 pixel box each (E30), its box error was 10.41 grey levels against 13.90 for Telea
+     and 12.74 for GICA, PSNR 28.11 dB against 24.90 and 25.45, and LPIPS 0.123 against 0.387 and 0.221
+     (lower looks more like the hidden pixels); it looked closer than Telea on 196 of 200 boxes and closer
+     than GICA on 176. On the bundled images it cost about 0.4 % more code bits than Telea, and recovery
+     stayed exact on all 8. It still leaves smudges on some faces (couple) and does not redraw a removed
+     object (boat), which is the right behaviour for a privacy filler.
    - Training, GICA and the GPU tests need PyTorch, so they are run in a GPU notebook (Kaggle); with
      neither PyTorch nor ONNX Runtime the app and tests fall back to the integer predictors and OpenCV fills.
 
@@ -268,7 +277,7 @@ pss/                 Core algorithm implementation
   worked_examples.py The paper's Figures 5 and 6 re-run through the pipeline's own functions
 api/                 FastAPI adapter used by the React dashboard
 web/                 React/Vite/TypeScript research dashboard
-experiments/         Reproducible E1–E22 experiment runner, plus RCAN training and E23–E29 scripts
+experiments/         Reproducible E1–E22 experiment runner, plus RCAN training and E23–E30 scripts
 models/              Trained RCAN weights (GICA weights are downloaded separately)
 licenses/            Licence of the code the GICA network follows
 tests/               Unit, integration, tamper, image, and extension tests
@@ -433,6 +442,10 @@ python experiments/onnx_eval.py check                   # on the GPU: recover th
 python experiments/train_pass2.py --data boss           # train the second-pass network (about 41 min)
 python experiments/two_pass_eval.py boss --data boss    # E29 on the 2,000 test photos
 python experiments/two_pass_eval.py bundled             # E29 on the eight bundled images
+pip install onnxruntime lpips
+wget -O models/lama_fp32.onnx https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx
+python experiments/lama_eval.py bundled                 # E30 on the eight bundled images
+python experiments/lama_eval.py boss --data boss        # E30 on 200 BOSSbase test photos
 ```
 
 | Output | Purpose |
@@ -445,6 +458,7 @@ python experiments/two_pass_eval.py bundled             # E29 on the eight bundl
 | `E28_onnx_same_machine.csv`, `E28_cross_machine.csv`, `E28_shares/` | PyTorch vs ONNX Runtime receivers, and laptop-made shares recovered on a GPU |
 | `E29_two_pass_probe.csv` | First check of two-pass prediction with simple rules on the eight bundled images |
 | `E29_two_pass_bossbase.csv`, `E29_two_pass_bundled.csv` | Two-pass prediction (`two_pass`, `rcan2`) against RCAN and the integer predictors, guard included, with the CPU vs GPU check |
+| `E30_lama_bundled.csv`, `E30_lama_bossbase.csv`, `E30_lama_fill.png` | Telea, contextual, GICA and LaMa fills: box error, PSNR, LPIPS, code bits, exact recovery, side-by-side picture |
 
 ## How to discuss the results
 
