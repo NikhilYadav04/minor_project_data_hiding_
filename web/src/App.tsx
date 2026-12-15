@@ -24,7 +24,7 @@ function App() {
   const [seed, setSeed] = useState(123);
   const [predictor, setPredictor] = useState<Predictor>("edge_directed");
   const [msaMode, setMsaMode] = useState<Job["msaMode"]>("manual");
-  const [inpainting, setInpainting] = useState<"telea" | "contextual">("telea");
+  const [inpainting, setInpainting] = useState<"telea" | "contextual" | "lama">("telea");
   const [rect, setRect] = useState<Rect>({ top: 300, left: 300, height: 60, width: 40 });
   const [job, setJob] = useState<Job | null>(null);
   const [recovery, setRecovery] = useState<Recovery | null>(null);
@@ -296,7 +296,7 @@ function Owner(props: any) {
         </div>
         <label className="field-label">Private box<select value={msaMode} onChange={(event) => setMsaMode(event.target.value)}><option value="manual">I mark it</option><option value="auto_texture">Automatic: texture</option><option value="auto_edge">Automatic: edges</option><option value="auto_saliency">Automatic: standout area</option></select></label>
         <label className="field-label">Guessing method<select value={predictor} onChange={(event) => setPredictor(event.target.value)}><option value="edge_directed">Edge-directed</option><option value="bilinear">Bilinear</option><option value="med">MED</option><option value="two_pass">Two-pass</option><option value="rcan">RCAN (trained network)</option><option value="rcan2">RCAN two-pass (trained networks)</option><option value="auto">Automatic (best one)</option></select></label>
-        <label className="field-label">Hole filling<select value={inpainting} onChange={(event) => setInpainting(event.target.value)}><option value="telea">Telea (OpenCV)</option><option value="contextual">Contextual</option></select></label>
+        <label className="field-label">Hole filling<select value={inpainting} onChange={(event) => setInpainting(event.target.value)}><option value="telea">Telea (OpenCV)</option><option value="contextual">Contextual</option><option value="lama">LaMa (pretrained network)</option></select></label>
         <button className="primary-button" disabled={busy || !file} onClick={createShares}>{busy ? "Creating shares…" : "Create shares"}</button>
       </div>
     </div>

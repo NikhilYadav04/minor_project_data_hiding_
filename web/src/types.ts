@@ -285,7 +285,7 @@ export type Job = {
   shares: Share[];
   stats: Record<string, unknown>;
   msaMode: "manual" | "auto_texture" | "auto_edge" | "auto_saliency";
-  inpaintingMethod?: "telea" | "contextual";
+  inpaintingMethod?: "telea" | "contextual" | "lama";
   msaRect: Rect | null;
   metrics: MetricRow[];
 };
