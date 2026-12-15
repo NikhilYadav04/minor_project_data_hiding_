@@ -19,7 +19,7 @@ A reproducible, research-oriented implementation of **progressive secret image s
 | Integrity | Keyed BLAKE2s share tags and invalid-share rejection |
 | Resilience extension | Masked/original recovery from any r valid shares |
 | Interfaces | FastAPI + React/Vite dashboard and Streamlit fallback |
-| Evaluation | E1–E22 CSV experiments and generated reports on eight bundled images; E23–E27 neural-network experiments run on a GPU notebook |
+| Evaluation | E1–E22 CSV experiments and generated reports on eight bundled images; E23–E28 neural-network experiments run on a GPU notebook and a laptop |
 
 ## Why this project matters
 
@@ -178,13 +178,19 @@ The project then extends the baseline with content-aware protection, compression
      sits next to a rounding edge. The owner stores the correct rounding for those few pixels at the end of
      the shared code stream, so the receiver rebuilds the same guess on any device. The guard bytes are
      counted when automatic mode compares predictors. The width is 2^-10 grey levels, four times the
-     largest CPU/GPU difference measured (2.44e-4 over 100 photos), and, with the positions Golomb-Rice coded, costs about 550-600 bytes per image.
+     largest CPU/GPU difference measured (2.44e-4 over 100 photos), and, with the positions Golomb-Rice coded, costs 516-654 bytes per bundled image.
      With it, the GPU receiver was exact on all 8 bundled images (E26), including the 3 the self-check had
      stopped, and on all 100 checked BOSSbase photos, 58 of which had a differing pixel without it (E27).
    - **On the 2,000 BOSSbase test photos (E27)** RCAN was 7.33 % smaller than edge-directed and, guard
      included, 4.37 % smaller than the best integer predictor of each image, winning on 1,983 of 2,000.
-   - These parts need PyTorch, so they are run in a GPU notebook (Kaggle); without PyTorch the app and tests
-     fall back to the integer predictors and OpenCV fills.
+   - **RCAN without PyTorch.** The trained network is also exported to ONNX (`models/rcan_x2_gray.onnx`,
+     9 MB), so a normal laptop runs RCAN with ONNX Runtime (`pip install onnxruntime`, about 15 MB). The
+     ONNX and PyTorch outputs differ by at most 6.1e-5, and 2 of 8 images had a differing pixel without
+     the guard; with it, PyTorch-to-ONNX and ONNX-to-GPU were exact on all 8 (E28). In the two-machine
+     test, shares were made on a laptop with ONNX Runtime and recovered on Kaggle's GPU with PyTorch:
+     exact on all 8.
+   - Training, GICA and the GPU tests need PyTorch, so they are run in a GPU notebook (Kaggle); with
+     neither PyTorch nor ONNX Runtime the app and tests fall back to the integer predictors and OpenCV fills.
 
 ## System architecture
 
@@ -250,7 +256,7 @@ pss/                 Core algorithm implementation
   worked_examples.py The paper's Figures 5 and 6 re-run through the pipeline's own functions
 api/                 FastAPI adapter used by the React dashboard
 web/                 React/Vite/TypeScript research dashboard
-experiments/         Reproducible E1–E22 experiment runner, plus RCAN training and E23–E27 scripts
+experiments/         Reproducible E1–E22 experiment runner, plus RCAN training and E23–E28 scripts
 models/              Trained RCAN weights (GICA weights are downloaded separately)
 licenses/            Licence of the code the GICA network follows
 tests/               Unit, integration, tamper, image, and extension tests
@@ -407,6 +413,11 @@ python experiments/train_rcan.py --data boss            # train RCAN on BOSSbase
 python experiments/rcan_eval.py                         # E23 and E26
 python experiments/gica_eval.py                         # E25, needs models/gica_gen.pt
 python experiments/rcan_bossbase.py --data boss         # E27
+pip install onnx onnxruntime
+python experiments/export_onnx.py                       # writes models/rcan_x2_gray.onnx
+python experiments/onnx_eval.py same                    # E28, PyTorch and ONNX on one machine
+python experiments/onnx_eval.py make                    # on a laptop: shares made with ONNX Runtime
+python experiments/onnx_eval.py check                   # on the GPU: recover those shares with PyTorch
 ```
 
 | Output | Purpose |
@@ -416,6 +427,7 @@ python experiments/rcan_bossbase.py --data boss         # E27
 | `E25_gica_compare.csv`, `E25_gica_fill.png` | Telea, contextual and GICA fills: error inside the box, code bits, exact recovery, side-by-side picture |
 | `E26_rcan_guard.csv`, `E26_guard_sweep.csv` | CPU vs GPU receiver with the rounding guard, and guard size against guard width |
 | `E27_rcan_bossbase_test.csv` | RCAN against the three integer predictors on the 2,000 BOSSbase test photos |
+| `E28_onnx_same_machine.csv`, `E28_cross_machine.csv`, `E28_shares/` | PyTorch vs ONNX Runtime receivers, and laptop-made shares recovered on a GPU |
 
 ## How to discuss the results
 
@@ -451,7 +463,7 @@ Do not claim that the RCAN and GICA models are the authors' own weights, or that
 - The authors' RCAN and GICA weights are not public. RCAN was retrained here on BOSSbase with the
   paper's settings; GICA uses third-party pretrained weights trained on colour ImageNet patches and
   is fed grayscale images, which shows as blotchy texture on faces.
-- RCAN and GICA need PyTorch. The default path remains the deterministic integer/Telea baseline, which
+- GICA needs PyTorch; RCAN needs PyTorch or ONNX Runtime. The default path remains the deterministic integer/Telea baseline, which
   runs without it; `rcan_style` and `contextual` stay as lightweight architecture-inspired ablations.
 - The eight images are public sample substitutes.
 - The original paper's comparison schemes are quoted where noted; they are not reimplemented.

@@ -129,5 +129,8 @@ paper. The following decisions are intentional:
       fewer bytes but 2^-16 already failed on 16 of those 100 photos. The guard only holds while the
       receiver's float output stays within that width of the owner's, so the self-check stays as the
       backstop. E26 and E27 report the results.
-    - These backends are optional: without PyTorch the predictor and fill lists fall back to the integer
+    - **ONNX Runtime.** RCAN is exported to ONNX so it runs without PyTorch. ONNX and PyTorch differ by at
+      most 6.1e-5, inside the guard width; shares made on a laptop with ONNX Runtime were recovered
+      exactly on a GPU with PyTorch (E28).
+    - These backends are optional: without PyTorch or ONNX Runtime the predictor and fill lists fall back to the integer
       predictors and OpenCV fills, and the RCAN/GICA tests are skipped.
