@@ -25,6 +25,7 @@ def main() -> None:
         output_names=["high"],
         dynamic_axes={"low": {2: "height", 3: "width"}, "high": {2: "out_height", 3: "out_width"}},
         opset_version=17,
+        dynamo=False,
     )
     low = next(iter(load_bundled_images(ROOT).values()))[0::2, 0::2]
     difference = np.abs(onnx_float(low, RCAN_ONNX).astype(np.float64) - rcan_float(low, RCAN_WEIGHTS)).max()
