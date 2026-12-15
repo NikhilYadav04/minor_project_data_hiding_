@@ -769,7 +769,14 @@ Every test should pass. Then run the experiments:
 python experiments/rcan_eval.py                   # E23, E26
 python experiments/gica_eval.py                   # E25
 python experiments/rcan_bossbase.py --data boss   # E27
+pip install onnx onnxruntime
+python experiments/export_onnx.py
+python experiments/onnx_eval.py same              # E28, one machine
 ```
+
+For the two-machine part of E28, run `python experiments/onnx_eval.py make` on a laptop with
+only ONNX Runtime, push `results/E28_shares/`, then run `python experiments/onnx_eval.py check`
+in the GPU notebook.
 
 What to check:
 
@@ -781,6 +788,7 @@ What to check:
   `exact` on every image. `E26_guard_sweep.csv` shows how many guard bytes each width costs.
 - `E27_rcan_bossbase_test.csv`: the printed summary gives RCAN's saving against the best integer
   predictor on the 2,000 test photos, and the CPU vs GPU check on the first 100.
+- `E28_onnx_same_machine.csv` and `E28_cross_machine.csv`: every receiver column is `exact`.
 
 To retrain RCAN from scratch (about 75 minutes on Kaggle's free GPU), first check that it can
 overfit one batch, then train:

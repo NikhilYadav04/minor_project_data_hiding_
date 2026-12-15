@@ -1,0 +1,9 @@
+image,receiver,result
+airplane,torch_cuda,exact
+baboon,torch_cuda,exact
+boat,torch_cuda,exact
+couple,torch_cuda,exact
+elaine,torch_cuda,exact
+man,torch_cuda,exact
+peppers,torch_cuda,exact
+sailboat,torch_cuda,exact
