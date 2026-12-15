@@ -132,5 +132,10 @@ paper. The following decisions are intentional:
     - **ONNX Runtime.** RCAN is exported to ONNX so it runs without PyTorch. ONNX and PyTorch differ by at
       most 6.1e-5, inside the guard width; shares made on a laptop with ONNX Runtime were recovered
       exactly on a GPU with PyTorch (E28).
+    - **Two-pass prediction (an addition, not a deviation).** The paper predicts all three missing pixels
+      of a 2x2 block from the low-resolution image. Here the diagonal pixel is rebuilt first and a second
+      trained network uses it to guess the other two; the receiver can do this because it decodes all
+      residuals before predicting. One guard covers both passes. On 2,000 BOSSbase test photos it was
+      6.58 % smaller than RCAN and smaller on all 2,000 (E29).
     - These backends are optional: without PyTorch or ONNX Runtime the predictor and fill lists fall back to the integer
       predictors and OpenCV fills, and the RCAN/GICA tests are skipped.

@@ -772,6 +772,10 @@ python experiments/rcan_bossbase.py --data boss   # E27
 pip install onnx onnxruntime
 python experiments/export_onnx.py
 python experiments/onnx_eval.py same              # E28, one machine
+python experiments/train_pass2.py --data boss --overfit
+python experiments/train_pass2.py --data boss
+python experiments/two_pass_eval.py boss --data boss   # E29
+python experiments/two_pass_eval.py bundled            # E29
 ```
 
 For the two-machine part of E28, run `python experiments/onnx_eval.py make` on a laptop with
@@ -789,6 +793,9 @@ What to check:
 - `E27_rcan_bossbase_test.csv`: the printed summary gives RCAN's saving against the best integer
   predictor on the 2,000 test photos, and the CPU vs GPU check on the first 100.
 - `E28_onnx_same_machine.csv` and `E28_cross_machine.csv`: every receiver column is `exact`.
+- `E29_two_pass_bossbase.csv`: the summary gives `rcan2` against RCAN and the best integer predictor
+  (guard included) and the CPU vs GPU check; `E29_two_pass_bundled.csv`: `exact` and
+  `gpu_receiver_rcan2` are `True`/`exact` on every image.
 
 To retrain RCAN from scratch (about 75 minutes on Kaggle's free GPU), first check that it can
 overfit one batch, then train:
