@@ -13,7 +13,7 @@ const hiddenSteps = new Set([4, 5]);
 const showAdvancedAnalysis: boolean = false;
 const visibleSteps = steps.map((name, index) => ({ name, index })).filter((s) => !hiddenSteps.has(s.index));
 const displayNumber = (index: number) => String(visibleSteps.findIndex((s) => s.index === index) + 1).padStart(2, "0");
-  const predictorLabels: Record<Predictor, string> = { edge_directed: "Edge directed", bilinear: "Bilinear", med: "MED", rcan_style: "RCAN-style", rcan: "RCAN", auto: "Automatic best" };
+  const predictorLabels: Record<Predictor, string> = { edge_directed: "Edge directed", bilinear: "Bilinear", med: "MED", rcan_style: "RCAN-style", two_pass: "Two-pass", rcan: "RCAN", rcan2: "RCAN two-pass", auto: "Automatic best" };
 const msaLabels: Record<Job["msaMode"], string> = { manual: "Manual", auto_texture: "Adaptive texture", auto_edge: "Adaptive edges", auto_saliency: "Adaptive saliency" };
 const MAX_SHARES = 8;
 
@@ -295,7 +295,7 @@ function Owner(props: any) {
           <label className="field-label">Shares needed<input type="number" min={2} max={scheme.n} value={scheme.r} onChange={(event) => setThreshold(Number(event.target.value))} /></label>
         </div>
         <label className="field-label">Private box<select value={msaMode} onChange={(event) => setMsaMode(event.target.value)}><option value="manual">I mark it</option><option value="auto_texture">Automatic: texture</option><option value="auto_edge">Automatic: edges</option><option value="auto_saliency">Automatic: standout area</option></select></label>
-        <label className="field-label">Guessing method<select value={predictor} onChange={(event) => setPredictor(event.target.value)}><option value="edge_directed">Edge-directed</option><option value="bilinear">Bilinear</option><option value="med">MED</option><option value="rcan">RCAN (trained network)</option><option value="auto">Automatic (best one)</option></select></label>
+        <label className="field-label">Guessing method<select value={predictor} onChange={(event) => setPredictor(event.target.value)}><option value="edge_directed">Edge-directed</option><option value="bilinear">Bilinear</option><option value="med">MED</option><option value="two_pass">Two-pass</option><option value="rcan">RCAN (trained network)</option><option value="rcan2">RCAN two-pass (trained networks)</option><option value="auto">Automatic (best one)</option></select></label>
         <label className="field-label">Hole filling<select value={inpainting} onChange={(event) => setInpainting(event.target.value)}><option value="telea">Telea (OpenCV)</option><option value="contextual">Contextual</option></select></label>
         <button className="primary-button" disabled={busy || !file} onClick={createShares}>{busy ? "Creating shares…" : "Create shares"}</button>
       </div>

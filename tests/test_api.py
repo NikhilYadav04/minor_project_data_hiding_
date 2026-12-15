@@ -129,8 +129,9 @@ def test_api_automatic_predictor_selection_reports_evidence():
     body = response.json()
     assert body["requestedPredictor"] == "auto"
     assert body["predictorSelection"] == "automatic"
-    assert len(body["predictorCandidates"]) == 3
-    assert body["predictor"] in {"bilinear", "edge_directed", "med"}
+    methods = [row["method"] for row in body["predictorCandidates"]]
+    assert methods[:4] == ["bilinear", "edge_directed", "med", "two_pass"]
+    assert body["predictor"] in methods
 
 
 def test_api_quality_and_attack_simulation():

@@ -12,15 +12,29 @@ from .exceptions import ReconstructionError
 
 RCAN_WEIGHTS = Path(__file__).resolve().parent.parent / "models" / "rcan_x2_gray.pt"
 RCAN_ONNX = RCAN_WEIGHTS.with_suffix(".onnx")
-_FIXED_METHODS = ("bilinear", "edge_directed", "med", "cv2_bicubic", "rcan_style", "rcan_lite")
+PASS_TWO_WEIGHTS = RCAN_WEIGHTS.with_name("rcan_pass2_gray.pt")
+PASS_TWO_ONNX = PASS_TWO_WEIGHTS.with_suffix(".onnx")
+_FIXED_METHODS = ("bilinear", "edge_directed", "med", "cv2_bicubic", "rcan_style", "rcan_lite", "two_pass")
 
 
 def _has(module: str) -> bool:
     return importlib.util.find_spec(module) is not None
 
 
+def _runs(weights: Path, onnx: Path) -> bool:
+    return weights.exists() and (_has("torch") or (_has("onnxruntime") and onnx.exists()))
+
+
 def rcan_available() -> bool:
-    return RCAN_WEIGHTS.exists() and (_has("torch") or (_has("onnxruntime") and RCAN_ONNX.exists()))
+    return _runs(RCAN_WEIGHTS, RCAN_ONNX)
+
+
+def rcan2_available() -> bool:
+    return rcan_available() and _runs(PASS_TWO_WEIGHTS, PASS_TWO_ONNX)
+
+
+def neural_methods() -> tuple[str, ...]:
+    return (("rcan",) if rcan_available() else ()) + (("rcan2",) if rcan2_available() else ())
 
 
 def rcan_values(low: np.ndarray) -> np.ndarray:
@@ -31,13 +45,26 @@ def rcan_values(low: np.ndarray) -> np.ndarray:
     return onnx_float(low, RCAN_ONNX)
 
 
+def pass_two_values(base: np.ndarray) -> np.ndarray:
+    if _has("torch"):
+        from .rcan import pass_two_float
+        return pass_two_float(base, PASS_TWO_WEIGHTS)
+    from .rcan_onnx import onnx_float
+    return onnx_float(base, PASS_TWO_ONNX)
+
+
 def method_id(method: str) -> int:
-    source = RCAN_WEIGHTS.read_bytes() if method == "rcan" else method.encode("utf-8")
+    if method == "rcan":
+        source = RCAN_WEIGHTS.read_bytes()
+    elif method == "rcan2":
+        source = RCAN_WEIGHTS.read_bytes() + PASS_TWO_WEIGHTS.read_bytes()
+    else:
+        source = method.encode("utf-8")
     return int.from_bytes(hashlib.sha256(source).digest()[:4], "big")
 
 
 def method_from_id(value: int) -> str:
-    names = _FIXED_METHODS + (("rcan",) if rcan_available() else ())
+    names = _FIXED_METHODS + neural_methods()
     for name in names:
         if method_id(name) == value:
             return name

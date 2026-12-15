@@ -14,4 +14,5 @@ def onnx_float(low: np.ndarray, model: Path) -> np.ndarray:
     if key not in _sessions:
         _sessions[key] = onnxruntime.InferenceSession(key, providers=["CPUExecutionProvider"])
     x = (np.asarray(low, dtype=np.uint8).astype(np.float32) / 255.0)[None, None]
-    return _sessions[key].run(None, {"low": x})[0][0, 0] * np.float32(255.0)
+    session = _sessions[key]
+    return session.run(None, {session.get_inputs()[0].name: x})[0][0, 0] * np.float32(255.0)

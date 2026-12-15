@@ -16,8 +16,9 @@ from .guard import apply_guard, make_guard, round_guess
 from .huffman import compress_residuals, decompress_residuals, pack_bits, pad_bits
 from .keys import KeyBundle
 from .msa import prepare_msa, restore_msa, select_adaptive_rect
-from .predictor import get_lr, method_from_id, method_id, predict, rcan_available, rcan_values, rebuild_residual, residual, residual_sequence
+from .predictor import get_lr, method_from_id, method_id, neural_methods, predict, rcan_values, rebuild_residual, residual, residual_sequence
 from .sharing import recover_pairs, share_pairs
+from .two_pass import TWO_PASS_METHODS, owner_guess, receiver_guess
 
 
 @dataclass
@@ -28,7 +29,7 @@ class OwnerOutput:
     stats: dict
 
 
-PREDICTOR_CANDIDATES = ("bilinear", "edge_directed", "med")
+PREDICTOR_CANDIDATES = ("bilinear", "edge_directed", "med", "two_pass")
 
 
 def masked_check(masked: np.ndarray, keys: KeyBundle) -> int:
@@ -37,7 +38,9 @@ def masked_check(masked: np.ndarray, keys: KeyBundle) -> int:
     return int.from_bytes(digest, "big")
 
 
-def _guess(low: np.ndarray, method: str) -> tuple[np.ndarray, bytes]:
+def _guess(low: np.ndarray, method: str, image: np.ndarray) -> tuple[np.ndarray, bytes]:
+    if method in TWO_PASS_METHODS:
+        return owner_guess(image, low, method)
     if method == "rcan":
         values = rcan_values(low)
         return round_guess(values, low), make_guard(values)
@@ -47,9 +50,9 @@ def _guess(low: np.ndarray, method: str) -> tuple[np.ndarray, bytes]:
 def _select_predictor(masked: np.ndarray, low: np.ndarray) -> tuple[str, list[dict[str, float | str]]]:
     """Choose the predictor with the smallest compressed residual stream."""
     trials: list[dict[str, float | str]] = []
-    candidates = PREDICTOR_CANDIDATES + (("rcan",) if rcan_available() else ())
+    candidates = PREDICTOR_CANDIDATES + neural_methods()
     for order, candidate in enumerate(candidates):
-        prediction, guard = _guess(low, candidate)
+        prediction, guard = _guess(low, candidate, masked)
         errors = residual(masked, prediction)
         sequence = residual_sequence(errors)
         compressed = compress_residuals(sequence)
@@ -112,7 +115,7 @@ def owner_encode(
     predictor_candidates: list[dict[str, float | str]] = []
     if method == "auto":
         method, predictor_candidates = _select_predictor(msa.masked, low)
-    high, guard = _guess(low, method)
+    high, guard = _guess(low, method, msa.masked)
     errors = residual(msa.masked, high)
     sequence = residual_sequence(errors)
     timings["t_predict"] = time.perf_counter() - start
@@ -175,8 +178,8 @@ def owner_encode(
             "n": int(n),
             "msa_mode": msa_mode,
             "inpainting_method": inpainting_method,
-            "predictor_backend": "integer" if method in {"bilinear", "edge_directed", "med"} else "rcan_style_fixed_point" if method in {"rcan_style", "rcan_lite"} else "rcan_neural" if method == "rcan" else "adaptive_integer",
-            "model_metadata": model_metadata() if method in {"rcan_style", "rcan_lite"} else {"predictor_id": f"{predictor_id:08x}"} if method == "rcan" else None,
+            "predictor_backend": "integer" if method in {"bilinear", "edge_directed", "med"} else "rcan_style_fixed_point" if method in {"rcan_style", "rcan_lite"} else "rcan_neural" if method in {"rcan", "rcan2"} else "two_pass_integer" if method == "two_pass" else "adaptive_integer",
+            "model_metadata": model_metadata() if method in {"rcan_style", "rcan_lite"} else {"predictor_id": f"{predictor_id:08x}"} if method in {"rcan", "rcan2"} else None,
             "msa_top": -1 if selected_rect is None else selected_rect[0],
             "msa_left": -1 if selected_rect is None else selected_rect[1],
             "msa_height": 0 if selected_rect is None else selected_rect[2],
@@ -220,12 +223,14 @@ def _recover_stage2_selected(shares, indexes, keys: KeyBundle, method: str = "ed
     bits = np.unpackbits(code_bytes, bitorder="big")[: info["BITLEN_C"]]
     sequence = decompress_residuals(bits, 3 * shape[0] * shape[1] // 4)
     method = method_from_id(info["METHOD_ID"])
-    if method == "rcan":
-        guard = code_bytes[2 * ((info["BITLEN_C"] + 15) // 16):].tobytes()
+    guard = code_bytes[2 * ((info["BITLEN_C"] + 15) // 16):].tobytes()
+    errors = rebuild_residual(sequence, shape)
+    if method in TWO_PASS_METHODS:
+        prediction = receiver_guess(low, errors, method, guard)
+    elif method == "rcan":
         prediction = apply_guard(rcan_values(low), low, guard)
     else:
         prediction = predict(low, method)
-    errors = rebuild_residual(sequence, shape)
     masked = prediction.astype(np.int32) + errors
     if np.any(masked < 0) or np.any(masked > 255):
         raise InvalidKeyError("recovered residuals produce invalid pixels")

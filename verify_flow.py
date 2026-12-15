@@ -32,7 +32,7 @@ def main() -> None:
     parser.add_argument("image")
     parser.add_argument("--rect", nargs=4, type=int, default=[300, 300, 60, 40], metavar=("TOP", "LEFT", "HEIGHT", "WIDTH"))
     parser.add_argument("--seed", type=int, default=123)
-    parser.add_argument("--method", default="auto", choices=["bilinear", "edge_directed", "med", "rcan_style", "rcan", "auto"])
+    parser.add_argument("--method", default="auto", choices=["bilinear", "edge_directed", "med", "rcan_style", "two_pass", "rcan", "rcan2", "auto"])
     parser.add_argument("--out", default="verify_out")
     args = parser.parse_args()
 
