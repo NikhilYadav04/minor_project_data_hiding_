@@ -63,26 +63,58 @@ class RCAN(nn.Module):
         return high
 
 
-_models: dict[tuple[str, str], RCAN] = {}
+class PassTwo(nn.Module):
+    def __init__(self, groups: int = 3, blocks: int = 5, feats: int = 64):
+        super().__init__()
+        self.head = nn.Conv2d(4, feats, 3, padding=1)
+        self.body = nn.Sequential(*[ResidualGroup(feats, blocks) for _ in range(groups)], nn.Conv2d(feats, feats, 3, padding=1))
+        self.tail = nn.Conv2d(feats, 2, 3, padding=1)
+        nn.init.zeros_(self.tail.weight)
+        nn.init.zeros_(self.tail.bias)
+
+    def forward(self, base):
+        x = self.head(F.pixel_unshuffle(base, 2) - 0.5)
+        fix = self.tail(x + self.body(x))
+        high = base.clone()
+        high[..., 0::2, 1::2] = base[..., 0::2, 1::2] + fix[:, 0:1]
+        high[..., 1::2, 0::2] = base[..., 1::2, 0::2] + fix[:, 1:2]
+        return high
 
 
-def load_rcan(weights: Path, device: str = "cpu") -> RCAN:
+_models: dict[tuple[str, str], nn.Module] = {}
+
+
+def _load(kind, weights: Path, device: str) -> nn.Module:
     key = (str(weights), device)
     if key not in _models:
-        model = RCAN()
+        model = kind()
         model.load_state_dict(torch.load(weights, map_location=device, weights_only=True))
         _models[key] = model.to(device).eval()
     return _models[key]
 
 
-def rcan_float(low: np.ndarray, weights: Path, device: str = "cpu") -> np.ndarray:
+def load_rcan(weights: Path, device: str = "cpu") -> RCAN:
+    return _load(RCAN, weights, device)
+
+
+def load_pass_two(weights: Path, device: str = "cpu") -> PassTwo:
+    return _load(PassTwo, weights, device)
+
+
+def _run(model: nn.Module, image: np.ndarray, device: str) -> np.ndarray:
     torch.backends.cudnn.benchmark = False
     torch.backends.cudnn.deterministic = True
-    values = np.asarray(low, dtype=np.uint8)
-    model = load_rcan(weights, device)
-    x = torch.from_numpy(values.astype(np.float32) / 255.0)[None, None].to(device)
+    x = torch.from_numpy(np.asarray(image, dtype=np.uint8).astype(np.float32) / 255.0)[None, None].to(device)
     with torch.no_grad():
         return model(x)[0, 0].cpu().numpy() * np.float32(255.0)
+
+
+def rcan_float(low: np.ndarray, weights: Path, device: str = "cpu") -> np.ndarray:
+    return _run(load_rcan(weights, device), low, device)
+
+
+def pass_two_float(base: np.ndarray, weights: Path, device: str = "cpu") -> np.ndarray:
+    return _run(load_pass_two(weights, device), base, device)
 
 
 def predict_rcan(low: np.ndarray, weights: Path, device: str = "cpu") -> np.ndarray:

@@ -110,8 +110,9 @@ def test_automatic_predictor_selection_records_candidates_and_recovers(image64):
     output = owner_encode(image64, (8, 8, 12, 12), keys, "auto")
     assert output.stats["requested_method"] == "auto"
     assert output.stats["predictor_selection"] == "automatic"
-    assert output.stats["method"] in {"bilinear", "edge_directed", "med"}
-    assert {row["method"] for row in output.stats["predictor_candidates"]} == {"bilinear", "edge_directed", "med"}
+    methods = {row["method"] for row in output.stats["predictor_candidates"]}
+    assert {"bilinear", "edge_directed", "med", "two_pass"} <= methods
+    assert output.stats["method"] in methods
     recovered, valid = recover_available(output.final_shares, keys, str(output.stats["method"]), 3)
     assert valid == [0, 1, 2, 3]
     assert np.array_equal(recovered, image64)

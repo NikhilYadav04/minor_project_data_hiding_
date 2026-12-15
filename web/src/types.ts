@@ -1,4 +1,4 @@
-export type Predictor = "edge_directed" | "bilinear" | "med" | "rcan_style" | "rcan" | "auto";
+export type Predictor = "edge_directed" | "bilinear" | "med" | "rcan_style" | "two_pass" | "rcan" | "rcan2" | "auto";
 export type SelectedPredictor = "edge_directed" | "bilinear" | "med" | "rcan_style" | "rcan";
 
 export type PredictorTrial = {
