@@ -193,17 +193,21 @@ The project then extends the baseline with content-aware protection, compression
      before it predicts, so the diagonal pixel of each 2x2 block can be rebuilt first and then used to guess
      the other two, which then have four true neighbours one pixel away. `two_pass` does this with a simple
      integer rule; `rcan2` uses RCAN for the diagonal and a second trained network
-     (`models/rcan_pass2_gray.pt`, 1.27 M parameters, same data and settings, `experiments/train_pass2.py`)
+     (`models/rcan_pass2_gray.pt`, 1.27 M parameters, same data split, `experiments/train_pass2.py`)
      for the other two. One guard covers both passes and the share format is unchanged. On the 2,000
-     BOSSbase test photos (E29), guard included, `rcan2` was 6.58 % smaller than RCAN and 10.83 % smaller
-     than the best integer predictor of each image, smaller on all 2,000 (per image 1.56-22.25 % below
-     RCAN), and 12.87 % smaller than edge-directed. Its guard averaged 454 bytes. CPU owner and GPU receiver
-     were exact on all 100 checked photos, 46 of which had a differing pixel without the guard. On the 8
-     bundled images automatic mode picked `rcan2` on 7 and `two_pass` on sailboat, and the GPU receiver
-     was exact on all 8.
+     BOSSbase test photos (E29), guard included, `rcan2` was 7.12 % smaller than RCAN and 11.35 % smaller
+     than the best integer predictor of each image, smaller on all 2,000 (per image 0.60-25.77 % below
+     RCAN), and 13.37 % smaller than edge-directed. Its guard averaged 452 bytes. CPU owner and GPU receiver
+     were exact on all 100 checked photos, 47 of which had a differing pixel without the guard. On the 8
+     bundled images automatic mode picked `rcan2` on 7 and `two_pass` on sailboat, and recovery was exact
+     on all 8.
+   - **Longer training of the second network.** It was first trained for 30,000 steps, then for 100,000 more
+     with a falling learning rate. Validation error on the side pixels fell from 2.720 to 2.657 grey levels,
+     and the 2,000 test photos took 0.58 % fewer bits (smaller on 1,931), at no extra running cost. On the 8
+     bundled images the gain was only 0.06 %, and sailboat became 1.5 % larger with `rcan2`.
    - **Self-ensemble, tried and not adopted (E31).** Averaging each network over 8 flips and rotations
      (with a one-pixel shift so the known pixels stay on their lattice) made `rcan2` only 0.31 % smaller on
-     200 BOSSbase test photos (smaller on 181 of 200), while the network time per image rose from 291 ms to
+     200 BOSSbase test photos (smaller on 181 of 200, measured with the 30,000-step weights), while the network time per image rose from 291 ms to
      2,288 ms on the GPU. The gain does not justify eight times the work, so it is not a predictor option.
    - **LaMa inpainting (newer than the paper's GICA)** (`pss/lama.py`). The pretrained big-LaMa network
      (2021, Fourier convolutions, Apache-2.0) run through ONNX Runtime from the Carve/LaMa-ONNX export
@@ -444,6 +448,7 @@ python experiments/onnx_eval.py same                    # E28, PyTorch and ONNX 
 python experiments/onnx_eval.py make                    # on a laptop: shares made with ONNX Runtime
 python experiments/onnx_eval.py check                   # on the GPU: recover those shares with PyTorch
 python experiments/train_pass2.py --data boss           # train the second-pass network (about 41 min)
+python experiments/train_pass2.py --data boss --resume models/rcan_pass2_gray.pt --cosine --seed 1 --steps 100000  # longer training (about 2.3 h)
 python experiments/two_pass_eval.py boss --data boss    # E29 on the 2,000 test photos
 python experiments/two_pass_eval.py bundled             # E29 on the eight bundled images
 pip install onnxruntime lpips
