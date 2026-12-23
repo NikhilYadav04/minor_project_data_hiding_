@@ -81,14 +81,22 @@ class PassTwo(nn.Module):
         return high
 
 
+def rcan_size(names) -> dict[str, int]:
+    parts = [name.split(".") for name in names]
+    groups = {int(p[1]) for p in parts if p[0] == "body" and p[2] == "body"}
+    blocks = {int(p[3]) for p in parts if p[0] == "body" and p[2] == "body" and p[4] == "body"}
+    return {"groups": len(groups), "blocks": len(blocks)}
+
+
 _models: dict[tuple[str, str], nn.Module] = {}
 
 
 def _load(kind, weights: Path, device: str) -> nn.Module:
     key = (str(weights), device)
     if key not in _models:
-        model = kind()
-        model.load_state_dict(torch.load(weights, map_location=device, weights_only=True))
+        state = torch.load(weights, map_location=device, weights_only=True)
+        model = kind(**rcan_size(state)) if kind is RCAN else kind()
+        model.load_state_dict(state)
         _models[key] = model.to(device).eval()
     return _models[key]
 
