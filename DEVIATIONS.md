@@ -136,7 +136,8 @@ paper. The following decisions are intentional:
       of a 2x2 block from the low-resolution image. Here the diagonal pixel is rebuilt first and a second
       trained network uses it to guess the other two; the receiver can do this because it decodes all
       residuals before predicting. One guard covers both passes. On 2,000 BOSSbase test photos it was
-      6.58 % smaller than RCAN and smaller on all 2,000 (E29).
+      7.12 % smaller than RCAN and smaller on all 2,000 (E29). The second network was trained for 30,000
+      steps and then 100,000 more with a cosine learning-rate schedule, unlike RCAN's fixed 1e-4.
     - **LaMa fill (an addition).** The paper uses GICA (DeepFill v1). A newer pretrained network, LaMa, is
       offered as a further option through ONNX Runtime. On 200 BOSSbase photos it gave lower box error than
       GICA on 177 and a lower LPIPS on 176, for about 0.4 % more code bits than Telea (E30). GICA is kept so
