@@ -707,8 +707,8 @@ function Summary({ job, attack, attackType, setAttackType, runAttack, busy }: { 
   const rows = [
     ["Shares needed for the full image", `All ${t.n}`, `Any ${t.r}`],
     ["Changed share", "Not checked", "Caught and rejected"],
-    ["Filling the hole", "GICA neural network", "Simple method (OpenCV)"],
-    ["Enlarging the preview", "RCAN neural network", "Simple guessing methods"],
+    ["Filling the hole", "GICA neural network", "GICA, LaMa or a simple fill"],
+    ["Enlarging the preview", "RCAN neural network", "Two-pass: RCAN and a second network"],
   ];
   return <section>
     <div className="page-heading"><div><p className="eyebrow">05 / SUMMARY</p><h2>Attack test and comparison</h2><p>Try an attack, then compare with the base paper.</p></div></div>

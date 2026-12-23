@@ -483,3 +483,7 @@ td > .byte + .byte { margin-left: 3px; }
 
 /* space above the button now that helper text is removed */
 .config-panel .primary-button { margin-top: 24px; }
+.toast { top: auto; bottom: 28px; z-index: 30; }
+.extracted-box { margin-bottom: 20px; border-radius: 12px; }
+.attack-controls { padding-top: 16px; }
+.attack-controls select { padding: 10px 12px; border: 1px solid #d7d4cc; border-radius: 12px; background: #fffdfa; font-size: 12px; }
