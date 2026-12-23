@@ -1,4 +1,4 @@
-import type { AttackResult, BatchReport, CapacityReport, Job, Leakage, Predictor, Rect, Recovery, RobustnessReport, RuntimeReport, Share, WorkedExamples } from "./types";
+import type { AttackResult, BatchReport, CapacityReport, Job, Leakage, Coding, Predictor, Rect, Recovery, RobustnessReport, RuntimeReport, Share, WorkedExamples } from "./types";
 
 const API = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
 
@@ -8,7 +8,7 @@ async function json<T>(response: Response): Promise<T> {
   return body as T;
 }
 
-export async function encodeOwner(file: File, seed: number, predictor: Predictor, rect: Rect, msaMode: Job["msaMode"], inpainting: "telea" | "contextual" = "telea", r = 3, n = 4): Promise<Job> {
+export async function encodeOwner(file: File, seed: number, predictor: Predictor, rect: Rect, msaMode: Job["msaMode"], inpainting: "telea" | "contextual" | "lama" = "telea", r = 3, n = 4, coding: Coding = "areas"): Promise<Job> {
   const form = new FormData();
   form.append("file", file);
   form.append("seed", String(seed));
@@ -19,6 +19,7 @@ export async function encodeOwner(file: File, seed: number, predictor: Predictor
   form.append("width", String(rect.width));
   form.append("msa_mode", msaMode);
   form.append("inpainting", inpainting);
+  form.append("coding", coding);
   form.append("r", String(r));
   form.append("n", String(n));
   return json<Job>(await fetch(`${API}/api/owner/encode`, { method: "POST", body: form }));

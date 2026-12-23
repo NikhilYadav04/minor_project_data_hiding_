@@ -213,6 +213,7 @@ def _job_response(job_id: str, job: Job) -> dict:
         "stats": job.output.stats,
         "msaMode": job.output.stats.get("msa_mode", "manual"),
         "inpaintingMethod": job.output.stats.get("inpainting_method", "telea"),
+        "coding": job.output.stats.get("coding", "single"),
         "msaRect": None if _msa_rect(job) is None else {
             "top": _msa_rect(job)[0],
             "left": _msa_rect(job)[1],
@@ -239,6 +240,7 @@ async def encode_owner(
     width: int = Form(40),
     msa_mode: str = Form("manual"),
     inpainting: str = Form("telea"),
+    coding: str = Form("single"),
     r: int = Form(R),
     n: int = Form(N),
 ) -> dict:
@@ -250,7 +252,7 @@ async def encode_owner(
     rect = (top, left, height, width)
     try:
         keys = KeyBundle(seed)
-        output = owner_encode(image, rect, keys, predictor, r=r, n=n, msa_mode=msa_mode, inpainting_method=inpainting)
+        output = owner_encode(image, rect, keys, predictor, r=r, n=n, msa_mode=msa_mode, inpainting_method=inpainting, coding=coding)
     except (ValueError, CapacityError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     job_id = secrets.token_urlsafe(10)
@@ -453,6 +455,7 @@ def analyse_runtime(request: RuntimeRequest) -> dict:
         job.original, job.keys, job.predictor, rect, runs=request.runs,
         msa_mode=str(job.output.stats.get("msa_mode", "manual")),
         inpainting_method=str(job.output.stats.get("inpainting_method", "telea")),
+        coding=str(job.output.stats.get("coding", "single")),
     )
     curve = scaling_curve(sizes=(128, 256, 512), keys=job.keys, method=job.predictor, runs=3)
     decrypt = curve["decryption_models"]
@@ -530,6 +533,7 @@ def analyse_capacity(request: CapacityRequest) -> dict:
     envelope = capacity_envelope(
         job.original, job.keys, job.predictor, r=r, n=n,
         inpainting_method=str(job.output.stats.get("inpainting_method", "telea")),
+        coding=str(job.output.stats.get("coding", "single")),
     )
     rows = [row for row in envelope["rows"] if row["fits"]]
     above_claim = [row["protected_percent"] for row in rows if row["bpp_free"] >= CLAIM_BPP]

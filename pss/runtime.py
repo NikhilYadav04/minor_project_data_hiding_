@@ -53,11 +53,11 @@ def ramp(size: int) -> np.ndarray:
 
 
 def measure_run(image: np.ndarray, keys: KeyBundle, method: str | None = None, rect=None, runs: int = 3,
-                msa_mode: str = "manual", inpainting_method: str = "telea") -> dict:
+                msa_mode: str = "manual", inpainting_method: str = "telea", coding: str = "single") -> dict:
     """Time one owner encode and each receiver stage against the shares it produces."""
     encode = method or "edge_directed"
     seconds, std, output = _timed(
-        lambda: owner_encode(image, rect, keys, encode, msa_mode=msa_mode, inpainting_method=inpainting_method), runs
+        lambda: owner_encode(image, rect, keys, encode, msa_mode=msa_mode, inpainting_method=inpainting_method, coding=coding), runs
     )
     shares = output.final_shares
     used_method = str(output.stats.get("method", encode))

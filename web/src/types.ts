@@ -1,4 +1,5 @@
 export type Predictor = "edge_directed" | "bilinear" | "med" | "rcan_style" | "two_pass" | "rcan" | "rcan2" | "auto";
+export type Coding = "single" | "areas";
 export type SelectedPredictor = "edge_directed" | "bilinear" | "med" | "rcan_style" | "rcan";
 
 export type PredictorTrial = {
@@ -286,6 +287,7 @@ export type Job = {
   stats: Record<string, unknown>;
   msaMode: "manual" | "auto_texture" | "auto_edge" | "auto_saliency";
   inpaintingMethod?: "telea" | "contextual" | "lama";
+  coding?: Coding;
   msaRect: Rect | null;
   metrics: MetricRow[];
 };

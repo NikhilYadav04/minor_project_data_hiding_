@@ -33,6 +33,7 @@ def main() -> None:
     parser.add_argument("--rect", nargs=4, type=int, default=[300, 300, 60, 40], metavar=("TOP", "LEFT", "HEIGHT", "WIDTH"))
     parser.add_argument("--seed", type=int, default=123)
     parser.add_argument("--method", default="auto", choices=["bilinear", "edge_directed", "med", "rcan_style", "two_pass", "rcan", "rcan2", "auto"])
+    parser.add_argument("--coding", default="areas", choices=["single", "areas"])
     parser.add_argument("--out", default="verify_out")
     args = parser.parse_args()
 
@@ -43,7 +44,7 @@ def main() -> None:
     results = []
 
     print("\n1. Owner creates shares")
-    owner = owner_encode(image, tuple(args.rect), keys, args.method)
+    owner = owner_encode(image, tuple(args.rect), keys, args.method, coding=args.coding)
     method = str(owner.stats["method"])
     shares = owner.final_shares
     print(f"  predictor = {method}, free room = {owner.stats['free_bytes']:,} bytes/share, bpp = {owner.stats['bpp_free']:.3f}")
