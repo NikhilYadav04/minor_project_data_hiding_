@@ -10,7 +10,7 @@ and are covered in section 22.
 The latest local verification is:
 
 ```text
-Python test suite: 127 passed, RCAN and GICA tests skipped without PyTorch
+Python test suite: 130 passed, RCAN and GICA tests skipped without PyTorch
 React/Vite production build: successful
 Experiment outputs: existing E1–E18, with E6 extended by the size sweep, E9 replaced by a
 measured candidate enumeration, E19 added as the generalised (r, n) threshold sweep, E20 as
@@ -777,6 +777,7 @@ python experiments/train_pass2.py --data boss
 python experiments/train_pass2.py --data boss --resume models/rcan_pass2_gray.pt --cosine --seed 1 --steps 100000
 python experiments/two_pass_eval.py boss --data boss   # E29
 python experiments/two_pass_eval.py bundled            # E29
+python experiments/heldout_summary.py                  # E32
 pip install lpips
 wget -O models/lama_fp32.onnx https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx
 python experiments/lama_eval.py bundled                # E30
@@ -805,10 +806,10 @@ What to check:
 - `E30_lama_bundled.csv`: `exact` is `True` for every fill; the printed summaries give box error, PSNR
   and LPIPS per fill, and `E30_lama_fill.png` shows the fills side by side.
 
-To retrain RCAN from scratch (about 75 minutes on Kaggle's free GPU), first check that it can
+To retrain RCAN from scratch (about 5.5 hours on Kaggle's free GPU), first check that it can
 overfit one batch, then train:
 
 ```bash
 python experiments/train_rcan.py --data boss --overfit
-python experiments/train_rcan.py --data boss
+python experiments/train_rcan.py --data boss --groups 6 --blocks 10 --steps 60000 --cosine --resume
 ```

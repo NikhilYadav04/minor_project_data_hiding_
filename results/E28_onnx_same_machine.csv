@@ -1,9 +1,9 @@
 image,float_max_difference,pixels_differ_without_guard,torch_owner_onnx_receiver,onnx_owner_torch_cuda_receiver
-airplane,4.57763671875e-05,0,exact,exact
-baboon,3.0517578125e-05,1,exact,exact
-boat,3.0517578125e-05,0,exact,exact
-couple,6.103515625e-05,2,exact,exact
+airplane,4.57763671875e-05,1,exact,exact
+baboon,2.288818359375e-05,0,exact,exact
+boat,3.814697265625e-05,0,exact,exact
+couple,7.62939453125e-05,1,exact,exact
 elaine,3.814697265625e-05,0,exact,exact
 man,6.103515625e-05,0,exact,exact
-peppers,3.0517578125e-05,0,exact,exact
-sailboat,3.0517578125e-05,0,exact,exact
+peppers,4.57763671875e-05,1,exact,exact
+sailboat,1.52587890625e-05,0,exact,exact

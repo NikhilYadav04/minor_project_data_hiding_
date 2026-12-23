@@ -1,9 +1,9 @@
 image,cpu_1_thread_pixels_differ,guard_positions,guard_bytes,float_max_difference,gpu_pixels_differ_without_guard,gpu_pixels_differ_with_guard,gpu_receiver
-airplane,0,416,620,0.0001373291015625,0,0,exact
-baboon,0,443,654,6.103515625e-05,0,0,exact
-boat,0,377,567,0.00012969970703125,0,0,exact
-couple,0,341,519,0.000152587890625,2,0,exact
-elaine,0,418,621,0.0001220703125,0,0,exact
-man,0,389,582,0.00018310546875,2,0,exact
-peppers,0,426,631,0.000152587890625,1,0,exact
-sailboat,0,371,559,4.57763671875e-05,0,0,exact
+airplane,0,349,530,0.0001373291015625,1,0,exact
+baboon,0,477,701,7.62939453125e-05,2,0,exact
+boat,0,379,570,0.00012969970703125,0,0,exact
+couple,0,352,535,0.0001678466796875,2,0,exact
+elaine,0,391,586,0.0001220703125,0,0,exact
+man,0,379,571,0.000244140625,1,0,exact
+peppers,0,393,588,0.0001373291015625,2,0,exact
+sailboat,0,411,613,6.103515625e-05,1,0,exact

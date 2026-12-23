@@ -108,9 +108,10 @@ paper. The following decisions are intentional:
 21. The paper's two networks are included as optional PyTorch backends, with three safeguards the paper
     does not have.
     - **RCAN** (`pss/rcan.py`) is retrained here because the authors' weights are not public. It uses
-      the paper's settings (BOSSbase 1.01, 8,000/2,000 split, 5 groups x 5 blocks, 64 channels, L1,
-      Adam 1e-4). Two small choices are this project's own: a nearest-neighbour skip so the network
-      only learns the detail on top of the preview, and 96 x 96 training patches for 30,000 steps.
+      the paper's settings (BOSSbase 1.01, 8,000/2,000 split, 6 groups x 10 blocks, 64 channels, L1,
+      Adam 1e-4). Three choices are this project's own: a nearest-neighbour skip so the network
+      only learns the detail on top of the preview, 96 x 96 training patches, and 60,000 steps with a
+      cosine schedule down to 1e-6. A first network used the 5 x 5 size from the paper's Section II.
       The known LR pixels are copied back into the output, as in the paper's Eq. 7.
     - **GICA** (`pss/gica.py`) is the DeepFill v1 generator with contextual attention, loading the
       pretrained weights of `daa233/generative-inpainting-pytorch` (MIT licence, kept in `licenses/`).
@@ -124,20 +125,20 @@ paper. The following decisions are intentional:
     - **Rounding guard** (`pss/guard.py`). The owner lists the RCAN pixels whose float output lies within
       a small width of a rounding edge and stores their correct rounding (positions Golomb-Rice coded) after the padded code bits in the
       shared code stream, so the header is unchanged and the guard is split and tagged like the code.
-      Automatic selection counts the guard bytes. The width is 2^-10, four times the largest CPU/GPU
-      difference measured on 100 BOSSbase photos (2.44e-4, which is exactly 2^-12); narrower widths cost
-      fewer bytes but 2^-16 already failed on 16 of those 100 photos. The guard only holds while the
+      Automatic selection counts the guard bytes. The width is 2^-10, three times the largest CPU/GPU
+      difference measured on 100 BOSSbase photos (3.05e-4); narrower widths cost
+      fewer bytes but 2^-16 already failed on 14 of those 100 photos. The guard only holds while the
       receiver's float output stays within that width of the owner's, so the self-check stays as the
       backstop. E26 and E27 report the results.
     - **ONNX Runtime.** RCAN is exported to ONNX so it runs without PyTorch. ONNX and PyTorch differ by at
-      most 6.1e-5, inside the guard width; shares made on a laptop with ONNX Runtime were recovered
+      most 7.6e-5, inside the guard width; shares made on a laptop with ONNX Runtime were recovered
       exactly on a GPU with PyTorch (E28).
     - **Two-pass prediction (an addition, not a deviation).** The paper predicts all three missing pixels
       of a 2x2 block from the low-resolution image. Here the diagonal pixel is rebuilt first and a second
       trained network uses it to guess the other two; the receiver can do this because it decodes all
-      residuals before predicting. One guard covers both passes. On 2,000 BOSSbase test photos it was
-      7.12 % smaller than RCAN and smaller on all 2,000 (E29). The second network was trained for 30,000
-      steps and then 100,000 more with a cosine learning-rate schedule, unlike RCAN's fixed 1e-4.
+      residuals before predicting. One guard covers both passes. On 1,980 held-out BOSSbase photos it was
+      6.66 % smaller than RCAN and smaller on all of them (E29, E32). The second network was trained for 30,000
+      steps and then 100,000 more with a cosine learning-rate schedule.
     - **LaMa fill (an addition).** The paper uses GICA (DeepFill v1). A newer pretrained network, LaMa, is
       offered as a further option through ONNX Runtime. On 200 BOSSbase photos it gave lower box error than
       GICA on 177 and a lower LPIPS on 176, for about 0.4 % more code bits than Telea (E30). GICA is kept so

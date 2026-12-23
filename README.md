@@ -19,7 +19,7 @@ A reproducible, research-oriented implementation of **progressive secret image s
 | Integrity | Keyed BLAKE2s share tags and invalid-share rejection |
 | Resilience extension | Masked/original recovery from any r valid shares |
 | Interfaces | FastAPI + React/Vite dashboard and Streamlit fallback |
-| Evaluation | E1–E22 CSV experiments and generated reports on eight bundled images; E23–E31 neural-network experiments run on a GPU notebook and a laptop |
+| Evaluation | E1–E22 CSV experiments and generated reports on eight bundled images; E23–E32 neural-network experiments run on a GPU notebook and a laptop |
 
 ## Why this project matters
 
@@ -161,10 +161,11 @@ The project then extends the baseline with content-aware protection, compression
 
 12. **The paper's neural networks, made safe for exact recovery**
    - **RCAN predictor** (`pss/rcan.py`, `models/rcan_x2_gray.pt`). The authors' weights are not public, so
-     it was trained here with the paper's settings: BOSSbase 1.01, 8,000/2,000 split, 5 groups x 5 blocks,
-     64 channels, L1 loss, Adam at 1e-4, 30,000 steps (`experiments/train_rcan.py`). Validation error on
-     the guessed pixels fell from 5.244 (edge-directed) to 4.251 grey levels, and the compressed residual was
-     6.3 % smaller on 20 of 20 unseen photos. In automatic mode RCAN won on 7 of the 8 bundled images (E23).
+     it was trained here at the size the paper's experiments use: 6 groups x 10 blocks, 64 channels, L1 loss,
+     Adam from 1e-4 with a cosine schedule, 60,000 steps, BOSSbase 1.01 with an 8,000/2,000 split
+     (`experiments/train_rcan.py`). Validation error on the guessed pixels fell from 5.244 (edge-directed) to
+     4.140 grey levels, and the compressed residual was 7.2 % smaller on 20 of 20 photos. A first, smaller
+     5 x 5 network (30,000 steps) reached 4.251; the larger one makes the code 1.0 % smaller.
    - **GICA inpainting** (`pss/gica.py`). The DeepFill v1 generator with contextual attention, loading the
      pretrained weights of `daa233/generative-inpainting-pytorch` (MIT, see `licenses/`). Only the owner runs
      it, so it cannot break exact recovery. E25 shows the trade-off the paper does not measure: GICA fills the
@@ -173,19 +174,19 @@ The project then extends the baseline with content-aware protection, compression
    - **Predictor ID and self-check.** The header (now 28 bytes, with the 64-bit tag) stores a 32-bit ID of the predictor (for RCAN,
      a hash of the weights file) and a keyed BLAKE2s check of the rebuilt image. A receiver with a different
      model, or whose guess differs from the owner's, stops with a clear error instead of returning a wrong
-     image. E24 found that CPU and GPU RCAN guesses differ on 3 of 8 images; the self-check stopped all 3.
+     image. E24, run with the first network, found that CPU and GPU guesses differ on 3 of 8 images; the self-check stopped all 3.
    - **Rounding guard** (`pss/guard.py`). A float network's output only flips between devices when a pixel
      sits next to a rounding edge. The owner stores the correct rounding for those few pixels at the end of
      the shared code stream, so the receiver rebuilds the same guess on any device. The guard bytes are
-     counted when automatic mode compares predictors. The width is 2^-10 grey levels, four times the
-     largest CPU/GPU difference measured (2.44e-4 over 100 photos), and, with the positions Golomb-Rice coded, costs 516-654 bytes per bundled image.
-     With it, the GPU receiver was exact on all 8 bundled images (E26), including the 3 the self-check had
-     stopped, and on all 100 checked BOSSbase photos, 58 of which had a differing pixel without it (E27).
-   - **On the 2,000 BOSSbase test photos (E27)** RCAN was 7.33 % smaller than edge-directed and, guard
-     included, 4.37 % smaller than the best integer predictor of each image, winning on 1,983 of 2,000.
+     counted when automatic mode compares predictors. The width is 2^-10 grey levels, three times the
+     largest CPU/GPU difference measured (3.05e-4 over 100 photos), and, with the positions Golomb-Rice coded, costs 530-701 bytes per bundled image.
+     With it, the GPU receiver was exact on all 8 bundled images (E26), 6 of which had a differing pixel
+     without it, and on all 100 checked BOSSbase photos, 67 of which had one (E27).
+   - **On the 2,000 BOSSbase test photos (E27)** RCAN was 8.29 % smaller than edge-directed and, guard
+     included, 5.53 % smaller than the best integer predictor of each image, winning on 1,996 of 2,000.
    - **RCAN without PyTorch.** The trained network is also exported to ONNX (`models/rcan_x2_gray.onnx`,
-     9 MB), so a normal laptop runs RCAN with ONNX Runtime (`pip install onnxruntime`, about 15 MB). The
-     ONNX and PyTorch outputs differ by at most 6.1e-5, and 2 of 8 images had a differing pixel without
+     20 MB), so a normal laptop runs RCAN with ONNX Runtime (`pip install onnxruntime`, about 15 MB). The
+     ONNX and PyTorch outputs differ by at most 7.6e-5, and 3 of 8 images had a differing pixel without
      the guard; with it, PyTorch-to-ONNX and ONNX-to-GPU were exact on all 8 (E28). In the two-machine
      test, shares were made on a laptop with ONNX Runtime and recovered on Kaggle's GPU with PyTorch:
      exact on all 8.
@@ -194,20 +195,28 @@ The project then extends the baseline with content-aware protection, compression
      the other two, which then have four true neighbours one pixel away. `two_pass` does this with a simple
      integer rule; `rcan2` uses RCAN for the diagonal and a second trained network
      (`models/rcan_pass2_gray.pt`, 1.27 M parameters, same data split, `experiments/train_pass2.py`)
-     for the other two. One guard covers both passes and the share format is unchanged. On the 2,000
-     BOSSbase test photos (E29), guard included, `rcan2` was 7.12 % smaller than RCAN and 11.35 % smaller
-     than the best integer predictor of each image, smaller on all 2,000 (per image 0.60-25.77 % below
-     RCAN), and 13.37 % smaller than edge-directed. Its guard averaged 452 bytes. CPU owner and GPU receiver
-     were exact on all 100 checked photos, 47 of which had a differing pixel without the guard. On the 8
+     for the other two. One guard covers both passes and the share format is unchanged. On
+     BOSSbase test photos (E29, E32), guard included, `rcan2` was 6.66 % smaller than RCAN and 11.83 % smaller
+     than the best integer predictor of each image, smaller on every photo (per image 1.16-21.39 % below
+     RCAN), and 13.84 % smaller than edge-directed. These figures use 1,980 photos: the 20 used to choose the
+     network weights are left out. Its guard averaged 451 bytes. CPU owner and GPU receiver
+     were exact on all 100 checked photos, 42 of which had a differing pixel without the guard. On the 8
      bundled images automatic mode picked `rcan2` on 7 and `two_pass` on sailboat, and recovery was exact
      on all 8, also with a GPU receiver.
+   - **Embedding rate against the paper's 2,000-photo result (E32).** The paper's Fig. 12 prints a median of
+     5.6007 bpp (quartiles 5.3112 and 5.9033) on its 2,000 BOSSbase test photos. With the code sizes measured
+     here and a 60 x 40 protected box, RCAN gives a median of 5.5562 bpp (5.2673 and 5.8736) and `rcan2`
+     5.6613 bpp (5.3857 and 5.9528). The RCAN trained here therefore lands close to the paper's, and the second
+     pass moves slightly above it. The two sets are different random splits, the paper does not state the box
+     size, and the code size is measured on the whole photo without a filled box, so this is a close
+     comparison, not an exact one.
    - **Longer training of the second network.** It was first trained for 30,000 steps, then for 100,000 more
      with a falling learning rate. Validation error on the side pixels fell from 2.720 to 2.657 grey levels,
-     and the 2,000 test photos took 0.58 % fewer bits (smaller on 1,931), at no extra running cost. On the 8
+     and, with the first RCAN, the 2,000 test photos took 0.58 % fewer bits (smaller on 1,931), at no extra running cost. On the 8
      bundled images the gain was only 0.06 %, and sailboat became 1.5 % larger with `rcan2`.
    - **Self-ensemble, tried and not adopted (E31).** Averaging each network over 8 flips and rotations
      (with a one-pixel shift so the known pixels stay on their lattice) made `rcan2` only 0.31 % smaller on
-     200 BOSSbase test photos (smaller on 181 of 200, measured with the 30,000-step weights), while the network time per image rose from 291 ms to
+     200 BOSSbase test photos (smaller on 181 of 200, measured with the first weights of both networks), while the network time per image rose from 291 ms to
      2,288 ms on the GPU. The gain does not justify eight times the work, so it is not a predictor option.
    - **LaMa inpainting (newer than the paper's GICA)** (`pss/lama.py`). The pretrained big-LaMa network
      (2021, Fourier convolutions, Apache-2.0) run through ONNX Runtime from the Carve/LaMa-ONNX export
@@ -285,7 +294,7 @@ pss/                 Core algorithm implementation
   worked_examples.py The paper's Figures 5 and 6 re-run through the pipeline's own functions
 api/                 FastAPI adapter used by the React dashboard
 web/                 React/Vite/TypeScript research dashboard
-experiments/         Reproducible E1–E22 experiment runner, plus RCAN training and E23–E31 scripts
+experiments/         Reproducible E1–E22 experiment runner, plus RCAN training and E23–E32 scripts
 models/              Trained RCAN weights (GICA weights are downloaded separately)
 licenses/            Licence of the code the GICA network follows
 tests/               Unit, integration, tamper, image, and extension tests
@@ -438,7 +447,7 @@ The eight bundled images are documented in [`data/README.md`](data/README.md). T
 These run outside `run_all.py`, in a GPU notebook such as Kaggle:
 
 ```bash
-python experiments/train_rcan.py --data boss            # train RCAN on BOSSbase (about 75 min on Kaggle's free GPU)
+python experiments/train_rcan.py --data boss --groups 6 --blocks 10 --steps 60000 --cosine --resume   # train RCAN (about 5.5 h on Kaggle's free GPU)
 python experiments/rcan_eval.py                         # E23 and E26
 python experiments/gica_eval.py                         # E25, needs models/gica_gen.pt
 python experiments/rcan_bossbase.py --data boss         # E27
@@ -451,6 +460,7 @@ python experiments/train_pass2.py --data boss           # train the second-pass 
 python experiments/train_pass2.py --data boss --resume models/rcan_pass2_gray.pt --cosine --seed 1 --steps 100000  # longer training (about 2.3 h)
 python experiments/two_pass_eval.py boss --data boss    # E29 on the 2,000 test photos
 python experiments/two_pass_eval.py bundled             # E29 on the eight bundled images
+python experiments/heldout_summary.py                   # E32, held-out totals and embedding rate from the E29 file
 pip install onnxruntime lpips
 wget -O models/lama_fp32.onnx https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx
 python experiments/lama_eval.py bundled                 # E30 on the eight bundled images
@@ -470,6 +480,7 @@ python experiments/ensemble_eval.py --data boss         # E31, 8-way self-ensemb
 | `E29_two_pass_bossbase.csv`, `E29_two_pass_bundled.csv` | Two-pass prediction (`two_pass`, `rcan2`) against RCAN and the integer predictors, guard included, with the CPU vs GPU check |
 | `E30_lama_bundled.csv`, `E30_lama_bossbase.csv`, `E30_lama_fill.png` | Telea, contextual, GICA and LaMa fills: box error, PSNR, LPIPS, code bits, exact recovery, side-by-side picture |
 | `E31_self_ensemble.csv` | `rcan2` with and without 8-way flip averaging on each pass, guard included |
+| `E32_heldout_summary.csv` | Embedding rate per predictor on 1,980 held-out BOSSbase photos, in the five-number shape of the paper's Fig. 12 |
 
 ## How to discuss the results
 
@@ -548,7 +559,7 @@ The visual hierarchy is designed for a live professor demonstration:
 The current implementation has been verified with:
 
 ```text
-Python test suite: 127 passed; the RCAN and GICA tests are skipped without PyTorch and run in the GPU notebook
+Python test suite: 130 passed; the RCAN and GICA tests are skipped without PyTorch and run in the GPU notebook
 React/Vite production build: successful
 Threshold-leakage enumeration: r-1 shares leave 256 uniform candidates, the r-th leaves exactly 1
 Runtime sweep: decryption grows near-linearly with pixel count, within the paper's O(n log2 n) bound
