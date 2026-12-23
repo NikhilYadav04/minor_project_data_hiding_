@@ -200,7 +200,7 @@ The project then extends the baseline with content-aware protection, compression
      RCAN), and 13.37 % smaller than edge-directed. Its guard averaged 452 bytes. CPU owner and GPU receiver
      were exact on all 100 checked photos, 47 of which had a differing pixel without the guard. On the 8
      bundled images automatic mode picked `rcan2` on 7 and `two_pass` on sailboat, and recovery was exact
-     on all 8.
+     on all 8, also with a GPU receiver.
    - **Longer training of the second network.** It was first trained for 30,000 steps, then for 100,000 more
      with a falling learning rate. Validation error on the side pixels fell from 2.720 to 2.657 grey levels,
      and the 2,000 test photos took 0.58 % fewer bits (smaller on 1,931), at no extra running cost. On the 8
