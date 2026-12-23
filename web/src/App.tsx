@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { analyseLeakage, embedPayload, encodeOwner, extractPayload, fetchWorkedExamples, measureCapacity, measureRobustness, measureRuntime, previewMsa, recover, recoverAutomatically, runBatch, simulateAttack } from "./api";
-import type { AttackResult, BatchReport, CapacityReport, Job, Leakage, Predictor, Rect, Recovery, RobustnessReport, RuntimeReport, Share, Threshold, WorkedExamples } from "./types";
+import type { AttackResult, BatchReport, CapacityReport, Job, Leakage, Coding, Predictor, Rect, Recovery, RobustnessReport, RuntimeReport, Share, Threshold, WorkedExamples } from "./types";
 
 const steps = ["Owner", "Data hider", "Receiver", "Analysis", "Batch tables", "Worked examples", "Summary"];
 // Batch tables (4) and Worked examples (5) are hidden from the nav to keep the demo simple.
@@ -22,8 +22,9 @@ function App() {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [seed, setSeed] = useState(123);
-  const [predictor, setPredictor] = useState<Predictor>("edge_directed");
+  const [predictor, setPredictor] = useState<Predictor>("auto");
   const [msaMode, setMsaMode] = useState<Job["msaMode"]>("manual");
+  const [coding, setCoding] = useState<Coding>("areas");
   const [inpainting, setInpainting] = useState<"telea" | "contextual" | "lama">("telea");
   const [rect, setRect] = useState<Rect>({ top: 300, left: 300, height: 60, width: 40 });
   const [job, setJob] = useState<Job | null>(null);
@@ -113,7 +114,7 @@ function App() {
     if (!file) return setFailure("Upload an image before creating shares");
     setBusy(true); setFailure(""); setMessage(`Running the owner pipeline as a ${scheme.r}-of-${scheme.n} scheme…`);
     try {
-      const result = await encodeOwner(file, seed, predictor, rect, msaMode, inpainting, scheme.r, scheme.n);
+      const result = await encodeOwner(file, seed, predictor, rect, msaMode, inpainting, scheme.r, scheme.n, coding);
       setJob(result);
       if (result.msaRect) setRect(result.msaRect);
       applyScheme(result.threshold);
@@ -266,7 +267,7 @@ function App() {
       {message && <div className="toast success">{message}</div>}
       {error && <div className="toast error">{error}</div>}
       <AnimatePresence mode="wait">
-        {active === 0 && <motion.div key="owner" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><Owner file={file} setFile={setFile} preview={preview} rect={rect} setRect={setRect} seed={seed} setSeed={setSeed} predictor={predictor} setPredictor={setPredictor} msaMode={msaMode} setMsaMode={setMsaMode} inpainting={inpainting} setInpainting={setInpainting} scheme={scheme} setThreshold={setThreshold} setShares={setShares} capacity={capacity} busy={busy} createShares={createShares} job={job} msaSaliency={msaSaliency} /></motion.div>}
+        {active === 0 && <motion.div key="owner" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><Owner coding={coding} setCoding={setCoding} file={file} setFile={setFile} preview={preview} rect={rect} setRect={setRect} seed={seed} setSeed={setSeed} predictor={predictor} setPredictor={setPredictor} msaMode={msaMode} setMsaMode={setMsaMode} inpainting={inpainting} setInpainting={setInpainting} scheme={scheme} setThreshold={setThreshold} setShares={setShares} capacity={capacity} busy={busy} createShares={createShares} job={job} msaSaliency={msaSaliency} /></motion.div>}
         {active === 1 && <motion.div key="hider" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><DataHider job={job} selectedShare={selectedShare} setSelectedShare={setSelectedShare} payload={payload} setPayload={setPayload} extracted={extracted} doEmbed={doEmbed} doExtract={doExtract} busy={busy} /></motion.div>}
         {active === 2 && <motion.div key="receiver" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><Receiver job={job} recovery={recovery} doRecover={doRecover} doAutoRecover={doAutoRecover} busy={busy} subset={subset} toggleShare={toggleShare} /></motion.div>}
         {active === 3 && <motion.div key="analysis" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><Analysis job={job} leakage={leakage} heldPair={heldPair} toggleHeld={toggleHeld} runLeakage={runLeakage} runtime={runtime} runRuntime={runRuntime} capacityCurve={capacityCurve} runCapacity={runCapacity} robustness={robustness} runRobustness={runRobustness} busy={busy} /></motion.div>}
@@ -279,7 +280,7 @@ function App() {
 }
 
 function Owner(props: any) {
-  const { file, setFile, preview, rect, setRect, predictor, setPredictor, msaMode, setMsaMode, inpainting, setInpainting, scheme, setThreshold, setShares, busy, createShares, job, msaSaliency } = props;
+  const { coding, setCoding, file, setFile, preview, rect, setRect, predictor, setPredictor, msaMode, setMsaMode, inpainting, setInpainting, scheme, setThreshold, setShares, busy, createShares, job, msaSaliency } = props;
   return <section>
     <div className="page-heading"><div><p className="eyebrow">01 / OWNER</p><h2>Protect an image</h2><p>Upload an image, mark the private box, and create the shares.</p></div><div className="requirement-chip">Any {scheme.r} of {scheme.n} shares</div></div>
     <div className="owner-grid">
@@ -297,6 +298,7 @@ function Owner(props: any) {
         <label className="field-label">Private box<select value={msaMode} onChange={(event) => setMsaMode(event.target.value)}><option value="manual">I mark it</option><option value="auto_texture">Automatic: texture</option><option value="auto_edge">Automatic: edges</option><option value="auto_saliency">Automatic: standout area</option></select></label>
         <label className="field-label">Guessing method<select value={predictor} onChange={(event) => setPredictor(event.target.value)}><option value="edge_directed">Edge-directed</option><option value="bilinear">Bilinear</option><option value="med">MED</option><option value="two_pass">Two-pass</option><option value="rcan">RCAN (trained network)</option><option value="rcan2">RCAN two-pass (trained networks)</option><option value="auto">Automatic (best one)</option></select></label>
         <label className="field-label">Hole filling<select value={inpainting} onChange={(event) => setInpainting(event.target.value)}><option value="telea">Telea (OpenCV)</option><option value="contextual">Contextual</option><option value="lama">LaMa (pretrained network)</option></select></label>
+        <label className="field-label">Huffman tables<select value={coding} onChange={(event) => setCoding(event.target.value)}><option value="areas">By area (my method)</option><option value="single">One table (paper)</option></select></label>
         <button className="primary-button" disabled={busy || !file} onClick={createShares}>{busy ? "Creating shares…" : "Create shares"}</button>
       </div>
     </div>

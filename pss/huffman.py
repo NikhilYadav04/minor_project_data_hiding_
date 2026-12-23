@@ -101,7 +101,7 @@ def compress_residuals(values, canonical: bool = False) -> HuffmanEncoded:
     for symbol in range(-255, 256):
         length = lengths.get(symbol, 0)
         _append_bits(bits, length, width)
-        if length:
+        if length and not canonical:
             _append_bits(bits, codes[symbol][0], length)
     for symbol in residuals.tolist():
         code, length = codes[int(symbol)]
@@ -133,8 +133,11 @@ def _read_bits(bits: np.ndarray, position: int, width: int) -> tuple[int, int]:
 
 
 def decompress_residuals(bits, count: int) -> np.ndarray:
-    stream = np.asarray(bits, dtype=np.uint8).reshape(-1)
-    width_marker, position = _read_bits(stream, 0, 8)
+    return read_residuals(np.asarray(bits, dtype=np.uint8).reshape(-1), 0, count)[0]
+
+
+def read_residuals(stream: np.ndarray, position: int, count: int) -> tuple[np.ndarray, int]:
+    width_marker, position = _read_bits(stream, position, 8)
     canonical = bool(width_marker & 0x80)
     width = width_marker & 0x7F
     if width < 1:
@@ -170,4 +173,4 @@ def decompress_residuals(bits, count: int) -> np.ndarray:
             length = 0
         elif length > max_length:
             raise ValueError("invalid Huffman code")
-    return np.asarray(decoded, dtype=np.int32)
+    return np.asarray(decoded, dtype=np.int32), position

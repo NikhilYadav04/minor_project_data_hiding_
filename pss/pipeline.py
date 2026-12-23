@@ -9,6 +9,7 @@ import numpy as np
 
 from .config import HEADER_BYTES, N, R, validate_image_shape
 from .embed import embed_core, extract_core, expand_share, extract_shared
+from .area_code import areas_bit_length, compress_areas, decompress_areas, is_area_code
 from .auth import find_valid_shares, require_valid_share, stamp_share
 from .deep_models import model_metadata
 from .exceptions import InsufficientSharesError, InvalidKeyError, ReconstructionError
@@ -29,6 +30,7 @@ class OwnerOutput:
     stats: dict
 
 
+CODINGS = ("single", "areas")
 PREDICTOR_CANDIDATES = ("bilinear", "edge_directed", "med", "two_pass")
 
 
@@ -47,7 +49,7 @@ def _guess(low: np.ndarray, method: str, image: np.ndarray) -> tuple[np.ndarray,
     return predict(low, method), b""
 
 
-def _select_predictor(masked: np.ndarray, low: np.ndarray) -> tuple[str, list[dict[str, float | str]]]:
+def _select_predictor(masked: np.ndarray, low: np.ndarray, coding: str = "single") -> tuple[str, list[dict[str, float | str]]]:
     """Choose the predictor with the smallest compressed residual stream."""
     trials: list[dict[str, float | str]] = []
     candidates = PREDICTOR_CANDIDATES + neural_methods()
@@ -55,10 +57,10 @@ def _select_predictor(masked: np.ndarray, low: np.ndarray) -> tuple[str, list[di
         prediction, guard = _guess(low, candidate, masked)
         errors = residual(masked, prediction)
         sequence = residual_sequence(errors)
-        compressed = compress_residuals(sequence)
+        bit_length = areas_bit_length(errors, low) if coding == "areas" else compress_residuals(sequence).bit_length
         trials.append({
             "method": candidate,
-            "bit_length": int(compressed.bit_length),
+            "bit_length": int(bit_length),
             "guard_bits": 8 * len(guard),
             "mean_abs_residual": float(np.mean(np.abs(sequence))),
             "order": order,
@@ -87,6 +89,7 @@ def owner_encode(
     n: int = N,
     msa_mode: str = "manual",
     inpainting_method: str = "telea",
+    coding: str = "single",
 ) -> OwnerOutput:
     image = np.asarray(img, dtype=np.uint8)
     validate_image_shape(image.shape)
@@ -94,6 +97,8 @@ def owner_encode(
         raise ValueError("require 2 <= r <= n")
     if n > 255:
         raise ValueError("at most 255 shares are supported")
+    if coding not in CODINGS:
+        raise ValueError("coding must be 'single' or 'areas'")
     timings = {}
     if msa_mode == "manual":
         selected_rect = rect
@@ -114,14 +119,14 @@ def owner_encode(
     low = get_lr(msa.masked)
     predictor_candidates: list[dict[str, float | str]] = []
     if method == "auto":
-        method, predictor_candidates = _select_predictor(msa.masked, low)
+        method, predictor_candidates = _select_predictor(msa.masked, low, coding)
     high, guard = _guess(low, method, msa.masked)
     errors = residual(msa.masked, high)
     sequence = residual_sequence(errors)
     timings["t_predict"] = time.perf_counter() - start
 
     start = time.perf_counter()
-    compressed = compress_residuals(sequence)
+    compressed = compress_areas(errors, low) if coding == "areas" else compress_residuals(sequence)
     C_bits = pad_bits(compressed.bits, 16)
     C_bytes = pack_bits(C_bits)
     if guard:
@@ -178,6 +183,7 @@ def owner_encode(
             "n": int(n),
             "msa_mode": msa_mode,
             "inpainting_method": inpainting_method,
+            "coding": coding,
             "predictor_backend": "integer" if method in {"bilinear", "edge_directed", "med"} else "rcan_style_fixed_point" if method in {"rcan_style", "rcan_lite"} else "rcan_neural" if method in {"rcan", "rcan2"} else "two_pass_integer" if method == "two_pass" else "adaptive_integer",
             "model_metadata": model_metadata() if method in {"rcan_style", "rcan_lite"} else {"predictor_id": f"{predictor_id:08x}"} if method in {"rcan", "rcan2"} else None,
             "msa_top": -1 if selected_rect is None else selected_rect[0],
@@ -221,10 +227,12 @@ def _recover_stage2_selected(shares, indexes, keys: KeyBundle, method: str = "ed
     low = recover_stage1(shares, list(indexes), keys, method, r, n)
     code_bytes, info = _recover_code(shares, list(indexes), keys, r, n)
     bits = np.unpackbits(code_bytes, bitorder="big")[: info["BITLEN_C"]]
-    sequence = decompress_residuals(bits, 3 * shape[0] * shape[1] // 4)
+    if is_area_code(bits):
+        errors = decompress_areas(bits, low)
+    else:
+        errors = rebuild_residual(decompress_residuals(bits, 3 * shape[0] * shape[1] // 4), shape)
     method = method_from_id(info["METHOD_ID"])
     guard = code_bytes[2 * ((info["BITLEN_C"] + 15) // 16):].tobytes()
-    errors = rebuild_residual(sequence, shape)
     if method in TWO_PASS_METHODS:
         prediction = receiver_guess(low, errors, method, guard)
     elif method == "rcan":

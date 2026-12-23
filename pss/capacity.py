@@ -48,6 +48,7 @@ def capacity_envelope(
     inpainting_method: str = "telea",
     fractions: tuple[float, ...] = DEFAULT_FRACTIONS,
     verify: bool = True,
+    coding: str = "single",
 ) -> dict:
     """Encode the same image once per protected fraction and report the room left."""
     bundle = keys or KeyBundle(2026)
@@ -61,7 +62,7 @@ def capacity_envelope(
             "rect": rect,
         }
         try:
-            output = owner_encode(image, rect, bundle, method, r=r, n=n, inpainting_method=inpainting_method)
+            output = owner_encode(image, rect, bundle, method, r=r, n=n, inpainting_method=inpainting_method, coding=coding)
         except CapacityError as exc:
             rows.append({**row, "fits": False, "code_bytes": None, "msa_bytes": None, "free_bytes": 0,
                          "bpp_paper": None, "bpp_free": None, "exact": None, "error": str(exc)})
