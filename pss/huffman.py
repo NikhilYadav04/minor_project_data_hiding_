@@ -86,6 +86,15 @@ def _append_bits(target: list[int], value: int, width: int) -> None:
     target.extend((value >> shift) & 1 for shift in range(width - 1, -1, -1))
 
 
+def residuals_bit_length(values, canonical: bool = False) -> int:
+    residuals = np.asarray(values, dtype=np.int32).reshape(-1)
+    lengths = _code_lengths(residuals)
+    width = max(1, int(np.ceil(np.log2(max(lengths.values()) + 1))))
+    symbols, counts = np.unique(residuals, return_counts=True)
+    total = 8 + 511 * width + sum(lengths[s] * c for s, c in zip(symbols.tolist(), counts.tolist()))
+    return total if canonical else total + sum(lengths[s] for s in symbols.tolist())
+
+
 def compress_residuals(values, canonical: bool = False) -> HuffmanEncoded:
     residuals = np.asarray(values, dtype=np.int32).reshape(-1)
     if np.any(residuals < -255) or np.any(residuals > 255):

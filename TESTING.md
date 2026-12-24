@@ -10,7 +10,7 @@ and are covered in section 22.
 The latest local verification is:
 
 ```text
-Python test suite: 130 passed, RCAN and GICA tests skipped without PyTorch
+Python test suite: 138 passed, RCAN and GICA tests skipped without PyTorch
 React/Vite production build: successful
 Experiment outputs: existing E1–E18, with E6 extended by the size sweep, E9 replaced by a
 measured candidate enumeration, E19 added as the generalised (r, n) threshold sweep, E20 as
@@ -48,7 +48,8 @@ The suite covers:
   and (5, 8) schemes, including the share-geometry and capacity invariance of n.
 - Predictor properties and residual reconstruction.
 - Bilinear, edge-directed, MED, bicubic, and automatic predictor comparisons.
-- Huffman round trips, including constant and all-symbol inputs.
+- Huffman round trips, including constant and all-symbol inputs, in both table formats.
+- Area-table round trips, and that the shorter format is kept and recovers from three shares.
 - Expansion, core payload extraction, data-hider CRC validation.
 - Stage 1, Stage 2, and Stage 3 recovery.
 - MSA and no-MSA cases.
@@ -778,6 +779,8 @@ python experiments/train_pass2.py --data boss --resume models/rcan_pass2_gray.pt
 python experiments/two_pass_eval.py boss --data boss   # E29
 python experiments/two_pass_eval.py bundled            # E29
 python experiments/heldout_summary.py                  # E32
+python experiments/area_code_eval.py --data boss       # E33
+python experiments/area_code_eval.py --summary         # E33 summary from the saved file
 pip install lpips
 wget -O models/lama_fp32.onnx https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx
 python experiments/lama_eval.py bundled                # E30
@@ -803,6 +806,8 @@ What to check:
 - `E29_two_pass_bossbase.csv`: the summary gives `rcan2` against RCAN and the best integer predictor
   (guard included) and the CPU vs GPU check; `E29_two_pass_bundled.csv`: `exact` is
   `True` on every image, and on a GPU machine the extra column `gpu_receiver_rcan2` is `exact`.
+- `E33_area_code_bossbase.csv`: the summary shows `rcan2_smaller_bits` 11.22 % below RCAN with one table,
+  smaller on all 1,980 photos, and `decoded exactly: 200 of 200`.
 - `E30_lama_bundled.csv`: `exact` is `True` for every fill; the printed summaries give box error, PSNR
   and LPIPS per fill, and `E30_lama_fill.png` shows the fills side by side.
 

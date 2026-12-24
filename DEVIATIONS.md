@@ -12,7 +12,9 @@ paper. The following decisions are intentional:
    PyTorch backends in item 21.
 4. The Huffman matching-rule width includes zero with `ceil(log2(max_len + 1))`.
 5. Canonical Huffman mode uses the high bit of the one-byte width marker as an internal format flag;
-   the default paper-faithful format leaves that bit clear.
+   the default paper-faithful format leaves that bit clear. It stores code lengths only; an earlier version
+   also wrote the codes, which its reader did not expect. That mode was used only for the E8 size
+   comparison, whose canonical columns were regenerated.
 6. The supplied paper discrepancies D1-D7 are observations for the report, not silently corrected
    claims about the original publication.
 
@@ -139,6 +141,12 @@ paper. The following decisions are intentional:
       residuals before predicting. One guard covers both passes. On 1,980 held-out BOSSbase photos it was
       6.66 % smaller than RCAN and smaller on all of them (E29, E32). The second network was trained for 30,000
       steps and then 100,000 more with a cosine learning-rate schedule.
+    - **Huffman tables by area (an addition).** The paper uses one Huffman table for all errors. With
+      `coding="areas"` the owner also tries 4 canonical tables for the diagonal errors and 4 for the side
+      errors, chosen by local activity that the receiver can recompute, and keeps the shorter stream. An
+      area stream starts with a zero byte, which the one-table format never uses, so the header is unchanged.
+      `rcan2` with this step was 11.22 % smaller than RCAN with one table on 1,980 photos (E33). The library
+      default stays `single`, the paper's format; the command line and website default to `areas`.
     - **LaMa fill (an addition).** The paper uses GICA (DeepFill v1). A newer pretrained network, LaMa, is
       offered as a further option through ONNX Runtime. On 200 BOSSbase photos it gave lower box error than
       GICA on 177 and a lower LPIPS on 176, for about 0.4 % more code bits than Telea (E30). GICA is kept so

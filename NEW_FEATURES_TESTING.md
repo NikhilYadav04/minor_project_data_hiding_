@@ -4,7 +4,7 @@ A step-by-step guide to verifying **every feature this project added on top of t
 (He, Xie, Wang & Zhang, *IEEE Internet of Things Journal*, vol. 13 no. 3, pp. 4564–4577).
 
 `TESTING.md` is the full reproducibility manual for the whole repository. This file is the
-short one: ten features, each with one command you can paste, the output that command actually
+short one: eleven features, each with one command you can paste, the output that command actually
 produces here, and what to say when a reviewer asks why the feature exists.
 
 Every expected output below was captured on this machine, on this working tree.
@@ -21,14 +21,9 @@ Three things have to be true, or nothing else in this file works.
 python -m pytest -q
 ```
 
-```text
-........................................................................ [ 58%]
-....................................................                     [100%]
-```
-
-> This repo's pytest prints dot progress only — no "124 passed" line. 72 dots at 58 % and 52 more to
-> 100 % is the whole suite: **124 tests**. Exit code 0 means green; anything else prints a `FAILED`
-> list above the dots. Add `-p no:warnings` if the warning block at the end distracts you.
+> This repo's pytest prints dot progress only. The whole suite is **138 tests**, and exit code 0 means
+> green; anything else prints a `FAILED` list above the dots. Add `-p no:warnings` if the warning block
+> at the end distracts you.
 
 **2. The API server is running the *current* code.** This is the one that bites. A server started
 before these features existed answers `404` for `/api/analysis/batch` and
@@ -61,8 +56,9 @@ and start again — `--reload` only helps a server that was *started* with it.
 cd web && npm run build && npm run dev
 ```
 
-Open `http://127.0.0.1:5173`. The navigation must show seven steps, numbered 01 to 07:
-`Owner → Data hider → Receiver → Analysis → Batch tables → Worked examples → Summary`.
+Open `http://127.0.0.1:5173`. The navigation shows five steps:
+`Owner → Data hider → Receiver → Analysis → Summary`. The batch tables (F8, F9) and worked examples (F10)
+are no longer in the menu; use their commands below.
 
 ---
 
@@ -80,6 +76,7 @@ Open `http://127.0.0.1:5173`. The navigation must show seven steps, numbered 01 
 | 8 | Paper-shaped batch tables | 2 | F8 | 05 Batch tables | `/api/analysis/batch` | E21 | `tests/test_batch.py` |
 | 9 | Scheme comparison, one measured row | 3 | F9 | 05 Batch tables | `/api/analysis/batch` | E21 | `tests/test_comparison.py` |
 | 10 | The paper's Figures 5 and 6 re-run | 3 | F10 | 06 Worked examples | `/api/analysis/worked-examples` | E22 | `tests/test_worked_examples.py` |
+| 11 | Second network and area Huffman tables | - | F11 | 01 Owner (Guessing method, Huffman tables) | `/api/owner/encode` | E29, E32, E33 | `tests/test_two_pass.py`, `tests/test_area_code.py` |
 
 ---
 
@@ -310,15 +307,15 @@ mode moves the overlay rectangle live; capacity is held constant so only placeme
 ## F7 · More than one damaged share, and the real strength of the tag  *(Tier 2)*
 
 **In one sentence.** The paper tests a single bad share; this damages every subset of up to `n-1`
-shares, and states what the 32-bit integrity tag can and cannot resist.
+shares, and states what the 64-bit integrity tag can and cannot resist.
 
 ```bash
 python -c "from pss.cli import load_gray512 as L; from pss.keys import KeyBundle as K; from pss.pipeline import owner_encode as O; from pss.robustness import tag_strength as T; im=L('data/images/sailboat.png'); k=K(123); o=O(im,(300,300,60,40),k,'med'); print(T(o.final_shares[0],0,k))"
 ```
 
 ```text
-{'tag_bits': 32, 'guess_trials': 2048, 'guess_accepts': 0, 'expected_accepts': 4.76837158203125e-07,
- 'blind_guess_success': 2.3283064365386963e-10, 'birthday_search_attempts': 65536,
+{'tag_bits': 64, 'guess_trials': 2048, 'guess_accepts': 0, 'expected_accepts': 1.1102230246251565e-16,
+ 'blind_guess_success': 5.421010862427522e-20, 'birthday_search_attempts': 4294967296,
  'replayed_tag_rejected': True}
 ```
 
@@ -347,9 +344,8 @@ The blind-guess trials per share are in `results/E20_tags.csv`: `guess_accepts` 
 2. Of **147** tampers that reached bytes the tag covers, **0** slipped through. **77** edits landed on
    pixels the receiver never reads — the tag guards the extracted message, not the raw share, and
    recovery stayed byte-exact in every one of those.
-3. **Disclose the limit yourself:** the tag is a keyed BLAKE2s digest truncated to 32 bits. Blind
-   guessing succeeded 0 times, but a *chosen-message* collision needs only ~65,536 attempts. Production
-   should widen `digest_size` in `pss/auth.py` to 8 bytes or move to an HMAC.
+3. **The tag size:** it is a keyed BLAKE2s digest of 64 bits. Blind guessing succeeded 0 times, and a
+   *chosen-message* collision needs about 2^32 attempts. It was 32 bits at first and was widened.
 
 **Dashboard.** Analysis → *Robustness*. Receiver → *Verify* shows a single tampered share being
 rejected and excluded.
@@ -493,12 +489,31 @@ writes `results/E22.csv` and `figures/E22_worked_examples.png`.
 
 ---
 
+## F11 · A second network and Huffman tables by area
+
+**In one sentence.** Prediction is done in two passes with a second trained network, and smooth and detailed
+areas get their own Huffman tables, so the code is 11.22 % smaller than RCAN with one table on 1,980 photos.
+
+```bash
+python experiments/area_code_eval.py --summary
+python verify_flow.py data/images/couple.png --method rcan2 --coding areas
+```
+
+The first command reads the saved E33 results: look for `rcan2_smaller_bits` with `11.22% smaller, on 1980
+images`. The second runs the whole system with both additions and should pass 13 of 13 checks. Use
+`--coding single` to compare with the paper's one-table format.
+
+**Dashboard.** Owner → *Guessing method* and *Huffman tables*. Create shares with each table choice and
+compare *Free space for notes*.
+
+---
+
 ## The 15-minute smoke run
 
 In order, with what each step should prove:
 
 ```bash
-python -m pytest -q                                              # 124 dots, exit 0
+python -m pytest -q                                              # 138 dots, exit 0
 python verify_flow.py data/images/sailboat.png                   # 13/13 checks passed
 python -c "from pss.worked_examples import worked_examples as w; s=w()['summary']; print(s['checks'], s['exact'], s['paper_slips'], s['conventions'], s['field_polynomial'])"   # 18 13 3 2 0x11d
 python -c "import pandas as pd; d=pd.read_csv('results/E19.csv'); print(d.scheme.nunique(), int(d.subsets_tested.sum()), int(d.subsets_exact.sum()))"                          # 6 288 288
@@ -542,11 +557,11 @@ python -c "import json; m=json.load(open('results/final_manifest.json')); print(
 
 | Topic | The honest position |
 | --- | --- |
-| Trained models | The paper's GICA/RCAN weights were never published. The fidelity track is an architecture-inspired deterministic reimplementation, and `E18` says so. |
+| Trained models | The authors' RCAN weights are not public, so RCAN was trained here at the paper's 6 x 10 size. GICA and LaMa use public pretrained weights. Savings are measured against this RCAN, not the authors'. |
 | Test images | The eight bundled images are public substitutes, not the paper's. Per-image bpp gaps of a few tenths of a bit are expected. |
 | Competitor schemes | Nine Table III rates are quoted, not re-run. Only "This implementation" was measured (F9). |
 | UACI | 31.38 % measured against Eq. 21's 33.46 % ideal. NPCR and entropy both land on target; the UACI gap is reported, not smoothed over. |
-| Integrity tag | 32-bit keyed digest: 0 blind guesses accepted, replay rejected, but ~65,536 chosen-message attempts collide. Widen it for production (F7). |
+| Integrity tag | 64-bit keyed digest: 0 blind guesses accepted, replay rejected (F7). |
 | Auto MSA | Saliency agrees with the hand annotation on 0 of 8 images. That is the finding, and it is why the owner still confirms the box (F6). |
 | Figure slips | Three printed quantities in Figures 5–6 disagree with the figures' own arithmetic. Nothing is corrected or quietly re-derived; they are shown as printed (F10). |
 | Colour | Grayscale only, as in the paper's 512×512 evaluation. |

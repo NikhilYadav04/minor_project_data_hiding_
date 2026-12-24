@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .huffman import HuffmanEncoded, _code_lengths, compress_residuals, read_residuals
+from .huffman import HuffmanEncoded, compress_residuals, read_residuals, residuals_bit_length
 
 AREAS = 4
 MARKER = np.zeros(8, dtype=np.uint8)
@@ -58,13 +58,7 @@ def compress_areas(errors: np.ndarray, low: np.ndarray) -> HuffmanEncoded:
 
 
 def areas_bit_length(errors: np.ndarray, low: np.ndarray) -> int:
-    total = len(MARKER)
-    for chosen in _groups(errors, low):
-        lengths = _code_lengths(chosen)
-        width = max(1, int(np.ceil(np.log2(max(lengths.values()) + 1))))
-        symbols, counts = np.unique(chosen, return_counts=True)
-        total += 8 + 511 * width + sum(lengths[s] * c for s, c in zip(symbols.tolist(), counts.tolist()))
-    return total
+    return len(MARKER) + sum(residuals_bit_length(chosen, canonical=True) for chosen in _groups(errors, low))
 
 
 def is_area_code(bits: np.ndarray) -> bool:
