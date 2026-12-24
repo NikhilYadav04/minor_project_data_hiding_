@@ -19,7 +19,7 @@ A reproducible, research-oriented implementation of **progressive secret image s
 | Integrity | Keyed BLAKE2s share tags and invalid-share rejection |
 | Resilience extension | Masked/original recovery from any r valid shares |
 | Interfaces | FastAPI + React/Vite dashboard and Streamlit fallback |
-| Evaluation | E1–E22 CSV experiments and generated reports on eight bundled images; E23–E32 neural-network experiments run on a GPU notebook and a laptop |
+| Evaluation | E1–E22 CSV experiments and generated reports on eight bundled images; E23–E33 neural-network and compression experiments run on a GPU notebook and a laptop |
 
 ## Why this project matters
 
@@ -210,6 +210,17 @@ The project then extends the baseline with content-aware protection, compression
      pass moves slightly above it. The two sets are different random splits, the paper does not state the box
      size, and the code size is measured on the whole photo without a filled box, so this is a close
      comparison, not an exact one.
+   - **Huffman tables by image area (not in the paper, E33)** (`pss/area_code.py`). The paper codes every
+     prediction error with one Huffman table. Errors are small in smooth areas and large near edges, so here
+     the diagonal errors are split into 4 areas and the side errors into 4 more, each with its own canonical
+     table. The areas are computed from the preview and the already decoded diagonal errors, which the
+     receiver also has, so no map is stored. The owner builds both formats and keeps the shorter one; the
+     receiver recognises which was used, and older shares still open. On the 1,980 held-out photos, guard
+     included, `rcan2` with this step was 11.22 % smaller than RCAN with one table and smaller on every photo
+     (6.66 % came from the second network alone). Area tables were the shorter format on 1,606 photos; on the
+     other 374 the extra tables cost more than they saved, so one table was kept. The median embedding rate is
+     5.7409 bpp (quartiles 5.4922 and 5.9822), with the same limits on the comparison as E32. The code
+     stream was decoded exactly on all 200 checked photos. `--coding single` gives the paper's format.
    - **Longer training of the second network.** It was first trained for 30,000 steps, then for 100,000 more
      with a falling learning rate. Validation error on the side pixels fell from 2.720 to 2.657 grey levels,
      and, with the first RCAN, the 2,000 test photos took 0.58 % fewer bits (smaller on 1,931), at no extra running cost. On the 8
@@ -294,7 +305,7 @@ pss/                 Core algorithm implementation
   worked_examples.py The paper's Figures 5 and 6 re-run through the pipeline's own functions
 api/                 FastAPI adapter used by the React dashboard
 web/                 React/Vite/TypeScript research dashboard
-experiments/         Reproducible E1–E22 experiment runner, plus RCAN training and E23–E32 scripts
+experiments/         Reproducible E1–E22 experiment runner, plus RCAN training and E23–E33 scripts
 models/              Trained RCAN weights (GICA weights are downloaded separately)
 licenses/            Licence of the code the GICA network follows
 tests/               Unit, integration, tamper, image, and extension tests
@@ -461,6 +472,8 @@ python experiments/train_pass2.py --data boss --resume models/rcan_pass2_gray.pt
 python experiments/two_pass_eval.py boss --data boss    # E29 on the 2,000 test photos
 python experiments/two_pass_eval.py bundled             # E29 on the eight bundled images
 python experiments/heldout_summary.py                   # E32, held-out totals and embedding rate from the E29 file
+python experiments/area_code_eval.py --data boss        # E33, area tables on 1,980 test photos (about 50 min)
+python experiments/area_code_eval.py --summary          # E33 summary from the saved file, no GPU needed
 pip install onnxruntime lpips
 wget -O models/lama_fp32.onnx https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx
 python experiments/lama_eval.py bundled                 # E30 on the eight bundled images
@@ -481,6 +494,7 @@ python experiments/ensemble_eval.py --data boss         # E31, 8-way self-ensemb
 | `E30_lama_bundled.csv`, `E30_lama_bossbase.csv`, `E30_lama_fill.png` | Telea, contextual, GICA and LaMa fills: box error, PSNR, LPIPS, code bits, exact recovery, side-by-side picture |
 | `E31_self_ensemble.csv` | `rcan2` with and without 8-way flip averaging on each pass, guard included |
 | `E32_heldout_summary.csv` | Embedding rate per predictor on 1,980 held-out BOSSbase photos, in the five-number shape of the paper's Fig. 12 |
+| `E33_area_code_bossbase.csv` | Code size with one Huffman table and with area tables, for edge-directed, RCAN and `rcan2`, on the same 1,980 photos |
 
 ## How to discuss the results
 
@@ -559,7 +573,7 @@ The visual hierarchy is designed for a live professor demonstration:
 The current implementation has been verified with:
 
 ```text
-Python test suite: 130 passed; the RCAN and GICA tests are skipped without PyTorch and run in the GPU notebook
+Python test suite: 138 passed; the RCAN and GICA tests are skipped without PyTorch and run in the GPU notebook
 React/Vite production build: successful
 Threshold-leakage enumeration: r-1 shares leave 256 uniform candidates, the r-th leaves exactly 1
 Runtime sweep: decryption grows near-linearly with pixel count, within the paper's O(n log2 n) bound

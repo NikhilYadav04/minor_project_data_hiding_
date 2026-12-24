@@ -14,7 +14,7 @@ from .auth import find_valid_shares, require_valid_share, stamp_share
 from .deep_models import model_metadata
 from .exceptions import InsufficientSharesError, InvalidKeyError, ReconstructionError
 from .guard import apply_guard, make_guard, round_guess
-from .huffman import compress_residuals, decompress_residuals, pack_bits, pad_bits
+from .huffman import compress_residuals, decompress_residuals, pack_bits, pad_bits, residuals_bit_length
 from .keys import KeyBundle
 from .msa import prepare_msa, restore_msa, select_adaptive_rect
 from .predictor import get_lr, method_from_id, method_id, neural_methods, predict, rcan_values, rebuild_residual, residual, residual_sequence
@@ -49,6 +49,15 @@ def _guess(low: np.ndarray, method: str, image: np.ndarray) -> tuple[np.ndarray,
     return predict(low, method), b""
 
 
+def _shortest(errors: np.ndarray, low: np.ndarray, coding: str) -> tuple[str, int]:
+    single = residuals_bit_length(residual_sequence(errors))
+    if coding == "areas":
+        areas = areas_bit_length(errors, low)
+        if areas < single:
+            return "areas", areas
+    return "single", single
+
+
 def _select_predictor(masked: np.ndarray, low: np.ndarray, coding: str = "single") -> tuple[str, list[dict[str, float | str]]]:
     """Choose the predictor with the smallest compressed residual stream."""
     trials: list[dict[str, float | str]] = []
@@ -57,7 +66,7 @@ def _select_predictor(masked: np.ndarray, low: np.ndarray, coding: str = "single
         prediction, guard = _guess(low, candidate, masked)
         errors = residual(masked, prediction)
         sequence = residual_sequence(errors)
-        bit_length = areas_bit_length(errors, low) if coding == "areas" else compress_residuals(sequence).bit_length
+        _, bit_length = _shortest(errors, low, coding)
         trials.append({
             "method": candidate,
             "bit_length": int(bit_length),
@@ -126,7 +135,8 @@ def owner_encode(
     timings["t_predict"] = time.perf_counter() - start
 
     start = time.perf_counter()
-    compressed = compress_areas(errors, low) if coding == "areas" else compress_residuals(sequence)
+    coding_used, _ = _shortest(errors, low, coding)
+    compressed = compress_areas(errors, low) if coding_used == "areas" else compress_residuals(sequence)
     C_bits = pad_bits(compressed.bits, 16)
     C_bytes = pack_bits(C_bits)
     if guard:
@@ -184,6 +194,7 @@ def owner_encode(
             "msa_mode": msa_mode,
             "inpainting_method": inpainting_method,
             "coding": coding,
+            "coding_used": coding_used,
             "predictor_backend": "integer" if method in {"bilinear", "edge_directed", "med"} else "rcan_style_fixed_point" if method in {"rcan_style", "rcan_lite"} else "rcan_neural" if method in {"rcan", "rcan2"} else "two_pass_integer" if method == "two_pass" else "adaptive_integer",
             "model_metadata": model_metadata() if method in {"rcan_style", "rcan_lite"} else {"predictor_id": f"{predictor_id:08x}"} if method in {"rcan", "rcan2"} else None,
             "msa_top": -1 if selected_rect is None else selected_rect[0],
