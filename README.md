@@ -233,7 +233,7 @@ The project then extends the baseline with content-aware protection, compression
      (2021, Fourier convolutions, Apache-2.0) run through ONNX Runtime from the Carve/LaMa-ONNX export
      (`models/lama_fp32.onnx`, 208 MB, not stored in git). Only the owner runs it. On 200 BOSSbase test photos
      with one random 40-96 pixel box each (E30), its box error was 10.41 grey levels against 13.90 for Telea
-     and 12.74 for GICA, PSNR 28.11 dB against 24.90 and 25.45, and LPIPS 0.123 against 0.387 and 0.221
+     and 12.74 for GICA, PSNR 28.11 dB against 24.90 and 25.45, and LPIPS 0.122 against 0.387 and 0.221
      (lower looks more like the hidden pixels); it looked closer than Telea on 196 of 200 boxes and closer
      than GICA on 176. On the bundled images it cost about 0.4 % more code bits than Telea, and recovery
      stayed exact on all 8. It still leaves smudges on some faces (couple) and does not redraw a removed
