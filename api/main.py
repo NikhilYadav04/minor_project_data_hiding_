@@ -253,7 +253,7 @@ async def encode_owner(
     try:
         keys = KeyBundle(seed)
         output = owner_encode(image, rect, keys, predictor, r=r, n=n, msa_mode=msa_mode, inpainting_method=inpainting, coding=coding)
-    except (ValueError, CapacityError) as exc:
+    except (ValueError, CapacityError, FileNotFoundError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     job_id = secrets.token_urlsafe(10)
     selected_method = str(output.stats.get("method", predictor))

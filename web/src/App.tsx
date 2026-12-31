@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { analyseLeakage, embedPayload, encodeOwner, extractPayload, fetchWorkedExamples, measureCapacity, measureRobustness, measureRuntime, previewMsa, recover, recoverAutomatically, runBatch, simulateAttack } from "./api";
+import { ServerDown, analyseLeakage, embedPayload, encodeOwner, extractPayload, fetchWorkedExamples, measureCapacity, measureRobustness, measureRuntime, previewMsa, recover, recoverAutomatically, runBatch, simulateAttack } from "./api";
 import type { AttackResult, BatchReport, CapacityReport, Job, Leakage, Coding, Predictor, Rect, Recovery, RobustnessReport, RuntimeReport, Share, Threshold, WorkedExamples } from "./types";
 
 const steps = ["Owner", "Data hider", "Receiver", "Analysis", "Batch tables", "Worked examples", "Summary"];
@@ -12,9 +12,9 @@ const hiddenSteps = new Set([4, 5]);
 // leakage, runtime, capacity and robustness panels.
 const showAdvancedAnalysis: boolean = false;
 const visibleSteps = steps.map((name, index) => ({ name, index })).filter((s) => !hiddenSteps.has(s.index));
-const displayNumber = (index: number) => String(visibleSteps.findIndex((s) => s.index === index) + 1).padStart(2, "0");
-  const predictorLabels: Record<Predictor, string> = { edge_directed: "Edge directed", bilinear: "Bilinear", med: "MED", rcan_style: "RCAN-style", two_pass: "Two-pass", rcan: "RCAN", rcan2: "RCAN two-pass", auto: "Automatic best" };
-const msaLabels: Record<Job["msaMode"], string> = { manual: "Manual", auto_texture: "Adaptive texture", auto_edge: "Adaptive edges", auto_saliency: "Adaptive saliency" };
+const predictorLabels: Record<Predictor, string> = { edge_directed: "Edge-directed", bilinear: "Bilinear", med: "MED", rcan_style: "RCAN-style", two_pass: "Two-pass", rcan: "RCAN", rcan2: "RCAN two-pass", auto: "Automatic" };
+const msaLabels: Record<Job["msaMode"], string> = { manual: "Marked by hand", auto_texture: "Automatic: texture", auto_edge: "Automatic: edges", auto_saliency: "Automatic: standout area" };
+const stageTitles: Record<number, string> = { 1: "Small preview", 2: "Box hidden", 3: "Exact original" };
 const MAX_SHARES = 8;
 
 function App() {
@@ -22,7 +22,7 @@ function App() {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [seed, setSeed] = useState(123);
-  const [predictor, setPredictor] = useState<Predictor>("auto");
+  const [predictor, setPredictor] = useState<Predictor>("rcan2");
   const [msaMode, setMsaMode] = useState<Job["msaMode"]>("manual");
   const [coding, setCoding] = useState<Coding>("areas");
   const [inpainting, setInpainting] = useState<"telea" | "contextual" | "lama">("telea");
@@ -53,6 +53,8 @@ function App() {
     if (!file) return;
     const url = URL.createObjectURL(file);
     setPreview(url);
+    clearResults();
+    setJob(null);
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
@@ -91,6 +93,24 @@ function App() {
     setMessage("");
   }
 
+  function clearResults() {
+    setRecovery(null); setAttack(null); setExtracted("");
+    setLeakage(null); setRuntime(null); setCapacityCurve(null); setRobustness(null);
+  }
+
+  function openTab(index: number) {
+    setFailure("");
+    setActive(index);
+  }
+
+  useEffect(() => { window.scrollTo(0, 0); }, [active]);
+
+  useEffect(() => {
+    if (!message || busy) return;
+    const timer = window.setTimeout(() => setMessage(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [message, busy]);
+
   function applyScheme(next: Threshold) {
     setScheme(next);
     setSubset(Array.from({ length: next.r }, (_, index) => index));
@@ -111,15 +131,15 @@ function App() {
   const applied = job ? job.threshold : scheme;
 
   async function createShares() {
-    if (!file) return setFailure("Upload an image before creating shares");
-    setBusy(true); setFailure(""); setMessage(`Running the owner pipeline as a ${scheme.r}-of-${scheme.n} scheme…`);
+    if (!file) return setFailure("Upload an image first");
+    setBusy(true); setFailure(""); setMessage(`Creating ${scheme.n} shares…`);
     try {
       const result = await encodeOwner(file, seed, predictor, rect, msaMode, inpainting, scheme.r, scheme.n, coding);
       setJob(result);
       if (result.msaRect) setRect(result.msaRect);
       applyScheme(result.threshold);
-      setRecovery(null); setLeakage(null); setRuntime(null); setCapacityCurve(null); setRobustness(null);
-      setActive(1); setMessage(`${result.threshold.r}-of-${result.threshold.n} scheme created · ${result.msaMode === "manual" ? "manual" : "adaptive"} MSA selected`);
+      clearResults(); setSelectedShare(0);
+      setActive(1); setMessage(`${result.threshold.n} shares created. Any ${result.threshold.r} of them can bring the image back.`);
     } catch (value) { setFailure(value); } finally { setBusy(false); }
   }
 
@@ -133,34 +153,33 @@ function App() {
 
   async function doRecover(stage: number) {
     if (!job) return setFailure("Create shares first");
-    if (subset.length !== applied.r) return setFailure(`Select exactly ${applied.r} shares for a threshold recovery`);
-    setBusy(true); setFailure(""); setMessage(`Recovering Stage ${stage} with Shares ${subset.map((index) => index + 1).join(", ")}…`);
+    if (subset.length !== applied.r) return setFailure(`Pick ${applied.r} shares first`);
+    setBusy(true); setFailure(""); setMessage(`Getting Stage ${stage} back…`);
     try {
       const result = await recover(job.jobId, stage, subset);
       setRecovery(result);
-      const withheld = (result.withheldIndexes ?? []).map((index) => index + 1).join(", ");
-      setMessage(`Stage ${stage} ${result.exact ? "recovered exactly" : "did not match"} · used ${subset.map((index) => index + 1).join(", ")} · withheld ${withheld}`);
+      setMessage("");
     } catch (value) { setFailure(value); } finally { setBusy(false); }
   }
 
   async function doAutoRecover(stage: number) {
     if (!job) return setFailure("Create shares first");
-    setBusy(true); setFailure(""); setMessage(`Selecting valid shares for Stage ${stage}…`);
+    setBusy(true); setFailure(""); setMessage("Checking every share…");
     try {
       const result = await recoverAutomatically(job.jobId, stage);
       setRecovery(result);
-      const used = (result.usedIndexes ?? []).map((index) => index + 1).join(", ");
-      setMessage(`Automatic recovery verified using Shares ${used}`);
+      setSubset((result.usedIndexes ?? []).slice(0, applied.r));
+      setMessage("");
     } catch (value) { setFailure(value); } finally { setBusy(false); }
   }
 
   async function runAttack() {
     if (!job) return setFailure("Create shares first");
-    setBusy(true); setFailure(""); setMessage("Running the selected security experiment…");
+    setBusy(true); setFailure(""); setMessage("Running the attack…");
     try {
       const result = await simulateAttack(job.jobId, attackType);
       setAttack(result);
-      setMessage(result.message);
+      setMessage("");
     } catch (value) { setFailure(value); } finally { setBusy(false); }
   }
 
@@ -246,34 +265,33 @@ function App() {
     try {
       const result = await embedPayload(job.jobId, selectedShare, payload);
       setJob({ ...job, shares: job.shares.map((share) => share.index === selectedShare ? result.share : share) });
-      setMessage(`Payload embedded in Share ${selectedShare + 1}; CRC ${result.crc}`);
+      setExtracted("");
+      setMessage(`Note hidden in Share ${selectedShare + 1}`);
     } catch (value) { setFailure(value); } finally { setBusy(false); }
   }
 
   async function doExtract() {
     if (!job) return;
     setBusy(true); setFailure("");
-    try { const result = await extractPayload(job.jobId, selectedShare); setExtracted(result.payload); setMessage(`Payload extracted; CRC ${result.crc}`); } catch (value) { setFailure(value); } finally { setBusy(false); }
+    try { const result = await extractPayload(job.jobId, selectedShare); setExtracted(result.payload); } catch (value) { setExtracted(""); setFailure(value instanceof ServerDown ? value : new Error(`Share ${selectedShare + 1} has no note that can be read. Hide a note in it first.`)); } finally { setBusy(false); }
   }
 
   return <div className="app-shell">
-    <header className="site-nav">
-      <div className="brand-lockup"><div className="brand-mark">PSS</div><div className="brand-copy"><strong>Image Sharing</strong><span>Minor project</span></div></div>
-      <nav className="workflow-nav">{visibleSteps.map(({ name, index }) => <button key={name} className={active === index ? "nav-item active" : "nav-item"} onClick={() => setActive(index)}><span>{displayNumber(index)}</span>{name}</button>)}</nav>
-      <div className="nav-status"><i /> Ready <b>{applied.r} of {applied.n}</b></div>
-    </header>
+    <header className="site-nav"><div className="nav-inner">
+      <div className="brand-lockup"><img className="brand-mark" src="/icon.svg" alt="" /><h1>Progressive Secret Image Sharing</h1></div>
+      <nav className="workflow-nav">{visibleSteps.map(({ name, index }) => <button key={name} className={active === index ? "nav-item active" : "nav-item"} onClick={() => openTab(index)}>{name}</button>)}</nav>
+    </div></header>
     <main className="main-content">
-      <header className="topbar"><div><h1>Progressive Secret <em>Image Sharing</em></h1></div></header>
-      {message && <div className="toast success">{message}</div>}
-      {error && <div className="toast error">{error}</div>}
+      {message && <div className="toast success" role="status">{message}</div>}
+      {error && <div className="toast error" role="alert">{error}<button onClick={() => setError("")}>Close</button></div>}
       <AnimatePresence mode="wait">
-        {active === 0 && <motion.div key="owner" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><Owner coding={coding} setCoding={setCoding} file={file} setFile={setFile} preview={preview} rect={rect} setRect={setRect} seed={seed} setSeed={setSeed} predictor={predictor} setPredictor={setPredictor} msaMode={msaMode} setMsaMode={setMsaMode} inpainting={inpainting} setInpainting={setInpainting} scheme={scheme} setThreshold={setThreshold} setShares={setShares} capacity={capacity} busy={busy} createShares={createShares} job={job} msaSaliency={msaSaliency} /></motion.div>}
-        {active === 1 && <motion.div key="hider" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><DataHider job={job} selectedShare={selectedShare} setSelectedShare={setSelectedShare} payload={payload} setPayload={setPayload} extracted={extracted} doEmbed={doEmbed} doExtract={doExtract} busy={busy} /></motion.div>}
-        {active === 2 && <motion.div key="receiver" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><Receiver job={job} recovery={recovery} doRecover={doRecover} doAutoRecover={doAutoRecover} busy={busy} subset={subset} toggleShare={toggleShare} /></motion.div>}
-        {active === 3 && <motion.div key="analysis" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><Analysis job={job} leakage={leakage} heldPair={heldPair} toggleHeld={toggleHeld} runLeakage={runLeakage} runtime={runtime} runRuntime={runRuntime} capacityCurve={capacityCurve} runCapacity={runCapacity} robustness={robustness} runRobustness={runRobustness} busy={busy} /></motion.div>}
-        {active === 4 && <motion.div key="batch" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><BatchTables batch={batch} predictor={batchPredictor} setPredictor={setBatchPredictor} runBatch={runBatchTables} busy={busy} /></motion.div>}
-        {active === 5 && <motion.div key="worked" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><WorkedExamplesPanel worked={worked} run={loadWorkedExamples} busy={busy} /></motion.div>}
-        {active === 6 && <motion.div key="summary" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><Summary job={job} attack={attack} attackType={attackType} setAttackType={setAttackType} runAttack={runAttack} busy={busy} /></motion.div>}
+        {active === 0 && <motion.div key="owner" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}><Owner coding={coding} setCoding={setCoding} file={file} setFile={setFile} preview={preview} rect={rect} setRect={setRect} seed={seed} setSeed={setSeed} predictor={predictor} setPredictor={setPredictor} msaMode={msaMode} setMsaMode={setMsaMode} inpainting={inpainting} setInpainting={setInpainting} scheme={scheme} setThreshold={setThreshold} setShares={setShares} capacity={capacity} busy={busy} createShares={createShares} job={job} msaSaliency={msaSaliency} /></motion.div>}
+        {active === 1 && <motion.div key="hider" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}><DataHider job={job} selectedShare={selectedShare} setSelectedShare={(index: number) => { setSelectedShare(index); setExtracted(""); }} payload={payload} setPayload={setPayload} extracted={extracted} doEmbed={doEmbed} doExtract={doExtract} busy={busy} /></motion.div>}
+        {active === 2 && <motion.div key="receiver" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}><Receiver job={job} recovery={recovery} doRecover={doRecover} doAutoRecover={doAutoRecover} busy={busy} subset={subset} toggleShare={toggleShare} /></motion.div>}
+        {active === 3 && <motion.div key="analysis" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}><Analysis job={job} leakage={leakage} heldPair={heldPair} toggleHeld={toggleHeld} runLeakage={runLeakage} runtime={runtime} runRuntime={runRuntime} capacityCurve={capacityCurve} runCapacity={runCapacity} robustness={robustness} runRobustness={runRobustness} busy={busy} /></motion.div>}
+        {active === 4 && <motion.div key="batch" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}><BatchTables batch={batch} predictor={batchPredictor} setPredictor={setBatchPredictor} runBatch={runBatchTables} busy={busy} /></motion.div>}
+        {active === 5 && <motion.div key="worked" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}><WorkedExamplesPanel worked={worked} run={loadWorkedExamples} busy={busy} /></motion.div>}
+        {active === 6 && <motion.div key="summary" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}><Summary job={job} attack={attack} attackType={attackType} setAttackType={(value) => { setAttackType(value); setAttack(null); }} runAttack={runAttack} busy={busy} /></motion.div>}
       </AnimatePresence>
     </main>
   </div>;
@@ -282,24 +300,24 @@ function App() {
 function Owner(props: any) {
   const { coding, setCoding, file, setFile, preview, rect, setRect, predictor, setPredictor, msaMode, setMsaMode, inpainting, setInpainting, scheme, setThreshold, setShares, busy, createShares, job, msaSaliency } = props;
   return <section>
-    <div className="page-heading"><div><p className="eyebrow">01 / OWNER</p><h2>Protect an image</h2><p>Upload an image, mark the private box, and create the shares.</p></div><div className="requirement-chip">Any {scheme.r} of {scheme.n} shares</div></div>
+    <div className="page-heading"><div><h2>Protect an image</h2><p>Upload an image, mark the private box, and create the shares.</p></div><div className="requirement-chip">Any {scheme.r} of {scheme.n} shares</div></div>
     <div className="owner-grid">
       <div className="panel canvas-panel">
-        <div className="panel-header"><div><strong>Image and private box</strong><span>Drag on the image to mark the private part</span></div><label className="upload-button">{file ? "Replace image" : "Upload image"}<input type="file" accept="image/png,image/jpeg" onChange={(event) => setFile(event.target.files?.[0] ?? null)} /></label></div>
+        <div className="panel-header"><div><strong>Image</strong><span>Drag on it to mark the private box</span></div><label className="upload-button">{file ? "Replace image" : "Upload image"}<input type="file" accept="image/png,image/jpeg" onChange={(event) => setFile(event.target.files?.[0] ?? null)} /></label></div>
         <ImageSelector image={preview ?? (job?.original ?? null)} rect={rect} setRect={setRect} />
         {msaSaliency && <div className="saliency-note"><div className="panel-header"><div><strong>Why the box is here</strong><span>Brighter areas stand out more</span></div></div><img className="saliency-map" src={msaSaliency} alt="Map showing where the box was placed" /></div>}
       </div>
       <div className="panel config-panel">
         <div className="panel-header"><div><strong>Settings</strong></div></div>
-        <div className="scheme-picker">
+        <div className="field-grid">
           <label className="field-label">Number of shares<input type="number" min={2} max={MAX_SHARES} value={scheme.n} onChange={(event) => setShares(Number(event.target.value))} /></label>
           <label className="field-label">Shares needed<input type="number" min={2} max={scheme.n} value={scheme.r} onChange={(event) => setThreshold(Number(event.target.value))} /></label>
+          <label className="field-label">Private box<select value={msaMode} onChange={(event) => setMsaMode(event.target.value)}><option value="manual">I mark it</option><option value="auto_texture">Automatic: texture</option><option value="auto_edge">Automatic: edges</option><option value="auto_saliency">Automatic: standout area</option></select></label>
+          <label className="field-label">Hole filling<select value={inpainting} onChange={(event) => setInpainting(event.target.value)}><option value="telea">Telea</option><option value="contextual">Contextual</option><option value="lama">LaMa</option></select></label>
+          <label className="field-label">Guessing method<select value={predictor} onChange={(event) => setPredictor(event.target.value)}><option value="rcan2">RCAN two-pass</option><option value="rcan">RCAN</option><option value="edge_directed">Edge-directed</option><option value="bilinear">Bilinear</option><option value="med">MED</option><option value="two_pass">Two-pass</option><option value="auto">Automatic (best one)</option></select></label>
+          <label className="field-label">Huffman tables<select value={coding} onChange={(event) => setCoding(event.target.value)}><option value="areas">By area</option><option value="single">One table</option></select></label>
+          <button className="primary-button" disabled={busy || !file} onClick={createShares}>{busy ? "Creating shares…" : "Create shares"}</button>
         </div>
-        <label className="field-label">Private box<select value={msaMode} onChange={(event) => setMsaMode(event.target.value)}><option value="manual">I mark it</option><option value="auto_texture">Automatic: texture</option><option value="auto_edge">Automatic: edges</option><option value="auto_saliency">Automatic: standout area</option></select></label>
-        <label className="field-label">Guessing method<select value={predictor} onChange={(event) => setPredictor(event.target.value)}><option value="edge_directed">Edge-directed</option><option value="bilinear">Bilinear</option><option value="med">MED</option><option value="two_pass">Two-pass</option><option value="rcan">RCAN (trained network)</option><option value="rcan2">RCAN two-pass (trained networks)</option><option value="auto">Automatic (best one)</option></select></label>
-        <label className="field-label">Hole filling<select value={inpainting} onChange={(event) => setInpainting(event.target.value)}><option value="telea">Telea (OpenCV)</option><option value="contextual">Contextual</option><option value="lama">LaMa (pretrained network)</option></select></label>
-        <label className="field-label">Huffman tables<select value={coding} onChange={(event) => setCoding(event.target.value)}><option value="areas">By area (my method)</option><option value="single">One table (paper)</option></select></label>
-        <button className="primary-button" disabled={busy || !file} onClick={createShares}>{busy ? "Creating shares…" : "Create shares"}</button>
       </div>
     </div>
     {job && <OwnerResults job={job} />}
@@ -313,17 +331,24 @@ function ImageSelector({ image, rect, setRect }: { image: string | null; rect: R
   function resizeDown(event: React.PointerEvent, corner: string) { if (!image) return; const p = point(event); if (!p) return; event.stopPropagation(); operation.current = { mode: "resize", corner, start: p, initial: rect }; (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId); }
   function move(event: React.PointerEvent) { const op = operation.current; if (!op) return; const p = point(event); if (!p) return; const dx = p.x - op.start.x; const dy = p.y - op.start.y; if (op.mode === "draw") { setRect({ top: Math.round(Math.min(op.start.y, p.y)), left: Math.round(Math.min(op.start.x, p.x)), height: Math.max(1, Math.round(Math.abs(dy))), width: Math.max(1, Math.round(Math.abs(dx))) }); return; } if (op.mode === "move") { setRect({ ...op.initial, top: Math.round(Math.max(0, Math.min(512 - op.initial.height, op.initial.top + dy))), left: Math.round(Math.max(0, Math.min(512 - op.initial.width, op.initial.left + dx))) }); return; } const r = op.initial; const corner = op.corner ?? ""; const right = r.left + r.width; const bottom = r.top + r.height; const nextLeft = corner.includes("left") ? Math.max(0, Math.min(right - 1, r.left + dx)) : r.left; const nextTop = corner.includes("top") ? Math.max(0, Math.min(bottom - 1, r.top + dy)) : r.top; const nextRight = corner.includes("right") ? Math.min(512, Math.max(r.left + 1, right + dx)) : right; const nextBottom = corner.includes("bottom") ? Math.min(512, Math.max(r.top + 1, bottom + dy)) : bottom; setRect({ left: Math.round(nextLeft), top: Math.round(nextTop), width: Math.round(nextRight - nextLeft), height: Math.round(nextBottom - nextTop) }); }
   function up() { operation.current = null; }
-  return <div className="image-stage" ref={ref} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>{image ? <img src={image} alt="Uploaded grayscale image" /> : <div className="empty-canvas"><strong>Upload a grayscale image</strong><span>Then drag to mark the private box.</span></div>}{image && <div className="msa-veil" style={{ left: `${rect.left / 5.12}%`, top: `${rect.top / 5.12}%`, width: `${rect.width / 5.12}%`, height: `${rect.height / 5.12}%` }}><span>Private box</span><b>{rect.width} × {rect.height}</b><i className="handle top-left" onPointerDown={(event) => resizeDown(event, "top-left")} /><i className="handle top-right" onPointerDown={(event) => resizeDown(event, "top-right")} /><i className="handle bottom-left" onPointerDown={(event) => resizeDown(event, "bottom-left")} /><i className="handle bottom-right" onPointerDown={(event) => resizeDown(event, "bottom-right")} /></div>}</div>;
+  return <div className={image ? "image-stage ready" : "image-stage"} ref={ref} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>{image ? <img src={image} alt="Uploaded grayscale image" /> : <div className="empty-canvas"><strong>Upload an image to start</strong><span>PNG or JPG</span></div>}{image && <div className={`msa-veil${rect.top < 44 ? " tag-below" : ""}${rect.left > 340 ? " tag-right" : ""}`} style={{ left: `${rect.left / 5.12}%`, top: `${rect.top / 5.12}%`, width: `${rect.width / 5.12}%`, height: `${rect.height / 5.12}%` }}><span>Private box {rect.width} × {rect.height}</span><i className="handle top-left" onPointerDown={(event) => resizeDown(event, "top-left")} /><i className="handle top-right" onPointerDown={(event) => resizeDown(event, "top-right")} /><i className="handle bottom-left" onPointerDown={(event) => resizeDown(event, "bottom-left")} /><i className="handle bottom-right" onPointerDown={(event) => resizeDown(event, "bottom-right")} /></div>}</div>;
 }
 
 function OwnerResults({ job }: { job: Job }) {
+  const facts = [
+    ["To recover", `Any ${job.threshold.r} of ${job.threshold.n} shares`],
+    ["Private box", msaLabels[job.msaMode]],
+    ["Guessing method", predictorLabels[job.predictor]],
+    ["Free space for notes", `${Number(job.stats.free_bytes).toLocaleString()} bytes`],
+    ["Bits per pixel", Number(job.stats.bpp_free).toFixed(2)],
+  ];
   return <div className="results-section">
-    <div className="section-heading"><div><p className="eyebrow">SHARES CREATED</p><h3>Your shares</h3></div><span className="verified-label"><i /> Check codes added</span></div>
-    <div className="research-evidence"><div><span>Guessing method</span><strong>{predictorLabels[job.predictor]}</strong></div><div><span>Private box</span><strong>{msaLabels[job.msaMode]}</strong></div><div><span>To recover</span><strong>Any {job.threshold.r} good shares</strong></div></div>
-    <div className="preview-row"><PreviewCard title="Original" image={job.original} /><PreviewCard title="Box hidden" image={job.masked} /><PreviewCard title="Small preview" image={job.lr} /></div>
-    <div className="share-grid">{job.shares.map((share) => <div className="share-card" key={share.index}><img src={share.image} alt={share.label} /><div><strong>{share.label}</strong><span className="valid-text"><i /> {share.valid ? "Good" : "Changed"}</span></div></div>)}</div>
-    {job.predictorCandidates.length > 0 && <div className="predictor-evidence"><div className="panel-header"><div><strong>Automatic choice</strong><span>The smallest size wins</span></div></div><div className="table-wrap"><table><thead><tr><th>Method</th><th>Size (bits)</th><th>Chosen</th></tr></thead><tbody>{job.predictorCandidates.map((candidate) => <tr key={candidate.method}><td>{predictorLabels[candidate.method]}</td><td>{candidate.bit_length.toLocaleString()}</td><td>{candidate.method === job.predictor ? "Yes" : ""}</td></tr>)}</tbody></table></div></div>}
-    <div className="stats-strip">{[["Free space for notes", `${Number(job.stats.free_bytes).toLocaleString()} bytes`], ["Bits per pixel", Number(job.stats.bpp_free).toFixed(2)]].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+    <div className="section-heading"><h3>Your shares</h3></div>
+    <div className="facts">{facts.map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+    <div className="share-grid">{job.shares.map((share) => <div className="share-card" key={share.index}><img src={share.image} alt={share.label} /><div>{share.label}<span className={share.valid ? "valid-text" : "invalid-text"}>{share.valid ? "Good" : "Changed"}</span></div></div>)}</div>
+    <div className="section-heading"><h3>What the receiver will get</h3></div>
+    <div className="preview-row"><PreviewCard title="Stage 1: small preview" image={job.lr} /><PreviewCard title="Stage 2: box hidden" image={job.masked} /><PreviewCard title="Stage 3: exact original" image={job.original} /></div>
+    {job.predictorCandidates.length > 0 && <div className="panel predictor-evidence"><div className="panel-header"><div><strong>Automatic choice</strong><span>The smallest size wins</span></div></div><div className="table-wrap"><table><thead><tr><th>Method</th><th>Size (bits)</th><th>Chosen</th></tr></thead><tbody>{job.predictorCandidates.map((candidate) => <tr key={candidate.method}><td>{predictorLabels[candidate.method]}</td><td>{candidate.bit_length.toLocaleString()}</td><td>{candidate.method === job.predictor ? "Yes" : ""}</td></tr>)}</tbody></table></div></div>}
   </div>;
 }
 
@@ -331,12 +356,12 @@ function PreviewCard({ title, image }: { title: string; image: string }) { retur
 
 function DataHider({ job, selectedShare, setSelectedShare, payload, setPayload, extracted, doEmbed, doExtract, busy }: any) {
   return <section>
-    <div className="page-heading"><div><p className="eyebrow">02 / DATA HIDER</p><h2>Hide a note in a share</h2><p>The note goes into the free space. The image is not changed.</p></div></div>
+    <div className="page-heading"><div><h2>Hide a note in a share</h2><p>The note goes into the free space. The image is not changed.</p></div></div>
     {!job ? <EmptyState text="Create shares on the Owner tab first." /> : <div className="two-column">
-      <div className="panel"><div className="panel-header"><div><strong>Pick a share</strong></div></div><div className="share-picker">{job.shares.map((share: any) => <button className={selectedShare === share.index ? "share-option selected" : "share-option"} onClick={() => setSelectedShare(share.index)} key={share.index}><img src={share.image} alt="" /><span>{share.label}</span><small>{share.valid ? "Good" : "Changed"}</small></button>)}</div></div>
+      <div className="panel"><div className="panel-header"><div><strong>Pick a share</strong></div></div><div className="share-picker">{job.shares.map((share: any) => <button className={selectedShare === share.index ? "share-option selected" : "share-option"} onClick={() => setSelectedShare(share.index)} key={share.index}><img src={share.image} alt="" /><span>{share.label}</span><small className={share.valid ? "" : "changed"}>{share.valid ? "Good" : "Changed"}</small></button>)}</div></div>
       <div className="panel form-panel">
         <label className="field-label">Your note<textarea value={payload} onChange={(event) => setPayload(event.target.value)} placeholder="Example: Report No. 45, 26 Nov" /></label>
-        <div className="capacity-box compact"><div><span>Free space</span><strong>{Number(job.stats.free_bytes).toLocaleString()} bytes</strong></div><div><span>Note size</span><strong>{new TextEncoder().encode(payload).length} bytes</strong></div></div>
+        <div className="capacity-box"><div><span>Free space</span><strong>{Number(job.stats.free_bytes).toLocaleString()} bytes</strong></div><div><span>Note size</span><strong>{new TextEncoder().encode(payload).length} bytes</strong></div></div>
         <div className="button-row"><button className="primary-button" disabled={busy || !payload} onClick={doEmbed}>Hide note</button><button className="secondary-button" disabled={busy} onClick={doExtract}>Read note</button></div>
         {extracted && <div className="extracted-box"><span>Note found in Share {selectedShare + 1}</span><strong>{extracted}</strong></div>}
       </div>
@@ -346,21 +371,26 @@ function DataHider({ job, selectedShare, setSelectedShare, payload, setPayload, 
 
 function Receiver({ job, recovery, doRecover, doAutoRecover, busy, subset, toggleShare }: any) {
   const threshold: Threshold = job?.threshold ?? { r: 3, n: 4 };
-  const stageCards: Array<[number, string]> = [[1, "Small preview"], [2, "Box hidden"], [3, "Exact original"]];
+  const ready = subset.length === threshold.r;
   return <section>
-    <div className="page-heading"><div><p className="eyebrow">03 / RECEIVER</p><h2>Get the image back</h2><p>Pick {threshold.r} shares, then pick a stage.</p></div><div className="requirement-chip">Any {threshold.r} of {threshold.n} shares</div></div>
-    {!job ? <EmptyState text="Create shares on the Owner tab first." /> : <>
-      <div className="panel subset-panel">
-        <div className="panel-header"><div><strong>Pick shares</strong><span>Click a share to select or remove it</span></div><b className="subset-count">{subset.length} of {threshold.r} selected</b></div>
-        <div className="subset-picker">{job.shares.map((share: any) => <button key={share.index} className={subset.includes(share.index) ? "subset-chip selected" : "subset-chip withheld"} onClick={() => toggleShare(share.index)} disabled={busy}><img src={share.image} alt={share.label} /><strong>{share.label}</strong><span>{subset.includes(share.index) ? (share.valid ? "Selected" : "Selected, changed") : "Not used"}</span></button>)}</div>
+    <div className="page-heading"><div><h2>Get the image back</h2><p>Pick {threshold.r} shares, then pick a stage.</p></div><div className="requirement-chip">Any {threshold.r} of {threshold.n} shares</div></div>
+    {!job ? <EmptyState text="Create shares on the Owner tab first." /> : <div className="receiver-grid">
+      <div className="receiver-steps">
+        <div className="panel">
+          <div className="panel-header"><div><strong>Pick shares</strong><span>Click a share to select or remove it</span></div><b className="subset-count">{subset.length} of {threshold.r} selected</b></div>
+          <div className="share-picker">{job.shares.map((share: any) => <button key={share.index} aria-pressed={subset.includes(share.index)} className={subset.includes(share.index) ? "share-option selected" : "share-option unused"} onClick={() => toggleShare(share.index)} disabled={busy}><img src={share.image} alt="" /><span>{share.label}</span><small className={share.valid ? "" : "changed"}>{share.valid ? "Good" : "Changed"}</small></button>)}</div>
+        </div>
+        <div className="panel">
+          <div className="panel-header"><div><strong>Pick a stage</strong><span>{ready ? "Each stage shows a little more" : `Pick ${threshold.r} shares first`}</span></div></div>
+          <div className="stage-grid">{[1, 2, 3].map((stage) => <button key={stage} className={recovery?.stage === stage ? "stage-card selected" : "stage-card"} onClick={() => doRecover(stage)} disabled={busy || !ready}><span>Stage {stage}</span><strong>{stageTitles[stage]}</strong></button>)}</div>
+        </div>
+        <div className="panel auto-recovery-banner"><div><strong>Automatic recovery</strong><span>Checks every share and uses {threshold.r} good ones</span></div><button className="secondary-button" disabled={busy} onClick={() => doAutoRecover(recovery?.stage ?? 3)}>Run automatic recovery</button></div>
       </div>
-      <div className="stage-grid">{stageCards.map(([stage, title]) => <button key={stage} className={recovery?.stage === stage ? "stage-card selected" : "stage-card"} onClick={() => doRecover(stage)} disabled={busy || subset.length !== threshold.r}><span>Stage {stage}</span><strong>{title}</strong><em>{subset.length !== threshold.r ? `Pick ${threshold.r} shares first` : recovery?.stage === stage ? "Showing now" : "Click to recover"}</em></button>)}</div>
-      <div className="panel auto-recovery-banner"><div><strong>Automatic recovery</strong><span>Checks every share and uses {threshold.r} good ones.</span></div><button className="secondary-button" disabled={busy} onClick={() => doAutoRecover(recovery?.stage ?? 3)}>Run automatic recovery</button></div>
-      <div className="receiver-grid">
-        <div className="panel"><div className="panel-header"><div><strong>Share check</strong><span>Changed shares are rejected</span></div></div>{job.shares.map((share: any) => <div className="integrity-row" key={share.index}><span>{share.label}</span><span className={share.valid ? "valid-text" : "invalid-text"}><i />{share.valid ? "Good" : "Changed, rejected"}</span></div>)}</div>
-        <div className="panel recovery-panel">{recovery ? <><div className="result-label"><i />{recovery.title}</div><img src={recovery.image} alt={recovery.title} /><div className="exact-result"><strong>Exact match: {recovery.exact ? "yes" : "no"}</strong><span>{recovery.width} × {recovery.height} pixels{recovery.usedIndexes ? ` · used shares ${recovery.usedIndexes.map((index: number) => index + 1).join(", ")}` : ""}</span></div></> : <EmptyState text="Pick a stage to see the result." />}</div>
+      <div className="panel recovery-panel">
+        <div className="result-label">{recovery ? stageTitles[recovery.stage] : "Result"}</div>
+        {recovery ? <><div className="result-frame"><img className={recovery.stage === 1 ? "half" : ""} src={recovery.image} alt={stageTitles[recovery.stage]} /></div><div className="exact-result"><strong className={recovery.exact ? "" : "no"}>{recovery.stage === 3 ? "Exact match" : "Correct"}: {recovery.exact ? "yes" : "no"}</strong><span>{recovery.width} × {recovery.height} pixels{recovery.usedIndexes ? `, from shares ${recovery.usedIndexes.map((index: number) => index + 1).join(", ")}` : ""}</span></div></> : <div className="result-frame empty">The image will show here.</div>}
       </div>
-    </>}
+    </div>}
   </section>;
 }
 
@@ -378,7 +408,7 @@ function Analysis({ job, leakage, heldPair, toggleHeld, runLeakage, runtime, run
   runRobustness: () => void;
   busy: boolean;
 }) {
-  const data = job?.metrics.map((row) => ({ name: `S${row.share}`, entropy: row.entropy, correlation: (row.horizontalCorrelation + row.verticalCorrelation) / 2 })) ?? [];
+  const data = job?.metrics.map((row) => ({ name: `Share ${row.share}`, entropy: row.entropy, correlation: (row.horizontalCorrelation + row.verticalCorrelation) / 2 })) ?? [];
   const threshold: Threshold = job?.threshold ?? { r: 3, n: 4 };
   const heldCount = threshold.r - 1;
   const histogram = leakage?.histogram.map((bin) => ({ byte: bin.byte, likelihood: bin.share * 100 })) ?? [];
@@ -399,15 +429,15 @@ function Analysis({ job, leakage, heldPair, toggleHeld, runLeakage, runtime, run
   const cleanRejectedTotal = (robustness?.rows ?? []).reduce((sum, row) => sum + row.cleanRejected, 0);
   const stopsAt = robustness?.rows.find((row) => row.refused > 0)?.damaged ?? null;
   return <section>
-    <div className="page-heading"><div><p className="eyebrow">04 / ANALYSIS</p><h2>Do the shares look like noise?</h2><p>Entropy close to 8 means a share looks completely random and shows nothing about the image.</p></div></div>
-    {!job ? <EmptyState text="Create shares in the Owner step first." /> : <>
+    <div className="page-heading"><div><h2>Do the shares look like noise?</h2><p>Entropy close to 8 means a share looks completely random and shows nothing about the image.</p></div></div>
+    {!job ? <EmptyState text="Create shares on the Owner tab first." /> : <>
       <div className="analysis-grid">
         <div className="panel chart-panel">
-          <div className="panel-header"><div><strong>Share entropy</strong><span>Ideal random 8-bit entropy is close to 8</span></div></div>
-          <ResponsiveContainer width="100%" height={260}><BarChart data={data}><CartesianGrid strokeDasharray="3 3" stroke="#dce4e5" /><XAxis dataKey="name" /><YAxis domain={[0, 8]} /><Tooltip /><Bar dataKey="entropy" fill="#1f6f78" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer>
+          <div className="panel-header"><div><strong>Entropy of each share</strong><span>8 is the highest possible</span></div></div>
+          <ResponsiveContainer width="100%" height={260}><BarChart data={data}><CartesianGrid strokeDasharray="3 3" stroke="#dce4e5" /><XAxis dataKey="name" tick={{ fontSize: 14 }} /><YAxis domain={[0, 8]} tick={{ fontSize: 14 }} width={36} /><Tooltip /><Bar dataKey="entropy" fill="#2e75b6" barSize={64} isAnimationActive={false} /></BarChart></ResponsiveContainer>
         </div>
         <div className="panel metrics-panel">
-          <div className="panel-header"><div><strong>Randomness of each share</strong><span>The maximum is 8</span></div></div>
+          <div className="panel-header"><div><strong>Exact values</strong><span>Rounded to four places</span></div></div>
           <div className="table-wrap"><table><thead><tr><th>Share</th><th>Entropy</th></tr></thead><tbody>{job.metrics.map((row) => <tr key={row.share}><td>Share {row.share}</td><td>{row.entropy}</td></tr>)}</tbody></table></div>
         </div>
       </div>
@@ -529,7 +559,7 @@ function BatchTables({ batch, predictor, setPredictor, runBatch, busy }: { batch
   const chart = rows.map((row) => ({ image: row.image, ours: row.bppPaper, quoted: row.quotedBpp ?? 0 }));
   const delta = (value: number | null) => value === null ? "—" : `${value > 0 ? "+" : ""}${value.toFixed(4)}`;
   return <section>
-    <div className="page-heading"><div><p className="eyebrow">05 / BATCH TABLES</p><h2>The paper's per-image tables, rebuilt</h2><p>Tables I to III report one column per test image. This runs every bundled substitute through one full owner-to-receiver pass and lines the measured columns up beside the published ones.</p></div></div>
+    <div className="page-heading"><div><h2>The paper's per-image tables, rebuilt</h2><p>Tables I to III report one column per test image. This runs every bundled substitute through one full owner-to-receiver pass and lines the measured columns up beside the published ones.</p></div></div>
     <div className="panel leakage-panel">
       <div className="panel-header"><div><strong>Corpus run</strong><span>Encode, three recovery stages, share statistics, fidelity, and one damaged share - for each image separately.</span></div></div>
       <div className="attack-controls">
@@ -702,8 +732,25 @@ function WorkedExamplesPanel({ worked, run, busy }: { worked: WorkedExamples | n
   </section>;
 }
 
+function describeAttack(attack: AttackResult, { r }: Threshold): { good: boolean; title: string; text: string } {
+  const left = attack.validIndexes.length;
+  const tooFew = `Only ${left} good shares are left and ${r} are needed, so nothing is recovered.`;
+  if (attack.attack === "one_pixel" || attack.attack === "modified_block") {
+    const what = attack.attack === "one_pixel" ? "One pixel of Share 2 was changed" : "A block of pixels in Share 2 was changed";
+    if (attack.detected) return { good: true, title: "Change found", text: attack.exact ? `${what}. That share was rejected, and the image still came back exactly.` : `${what}, so that share was rejected. ${tooFew}` };
+  }
+  if (attack.attack === "one_missing" && attack.exact) return { good: true, title: "Image still recovered", text: `One share is missing, but any ${r} shares are enough. The image came back exactly.` };
+  if ((attack.attack === "one_missing" || attack.attack === "two_missing") && attack.recovery === "rejected") return { good: true, title: "Recovery refused", text: tooFew };
+  if (attack.attack === "wrong_master_key" && attack.detected) return { good: true, title: "Wrong key refused", text: "No share passes its check with the wrong key, so nothing is recovered." };
+  if (attack.attack === "wrong_data_hider_key" && attack.detected) return { good: true, title: "Wrong key refused", text: "The hidden note cannot be read with the wrong key." };
+  if (attack.attack === "corrupted_data_hider_payload" && attack.detected) return { good: true, title: "Damage found", text: "The hidden note failed its check, so it is not shown." };
+  return { good: false, title: attack.detected ? "Change found" : "Change not found", text: attack.message };
+}
+
 function Summary({ job, attack, attackType, setAttackType, runAttack, busy }: { job: Job | null; attack: AttackResult | null; attackType: string; setAttackType: (value: string) => void; runAttack: () => void; busy: boolean }) {
   const t: Threshold = job?.threshold ?? { r: 3, n: 4 };
+  const outcome = attack ? describeAttack(attack, t) : null;
+  const list = (indexes: number[]) => indexes.length ? indexes.map((index) => index + 1).join(", ") : "None";
   const rows = [
     ["Shares needed for the full image", `All ${t.n}`, `Any ${t.r}`],
     ["Changed share", "Not checked", "Caught and rejected"],
@@ -711,9 +758,9 @@ function Summary({ job, attack, attackType, setAttackType, runAttack, busy }: { 
     ["Enlarging the preview", "RCAN neural network", "Two-pass: RCAN and a second network"],
   ];
   return <section>
-    <div className="page-heading"><div><p className="eyebrow">05 / SUMMARY</p><h2>Attack test and comparison</h2><p>Try an attack, then compare with the base paper.</p></div></div>
+    <div className="page-heading"><div><h2>Attack test and comparison</h2><p>Try an attack, then compare with the base paper.</p></div></div>
     {!job ? <EmptyState text="Create shares on the Owner tab first." /> : <div className="summary-grid">
-      <div className="panel summary-panel attack-panel"><div className="panel-header"><div><strong>Live attack test</strong></div></div><div className="attack-controls"><select value={attackType} onChange={(event) => setAttackType(event.target.value)}><option value="one_pixel">Change one pixel</option><option value="modified_block">Change a block</option><option value="one_missing">Remove one share</option><option value="two_missing">Remove two shares</option><option value="wrong_master_key">Wrong master key</option><option value="wrong_data_hider_key">Wrong note key</option><option value="corrupted_data_hider_payload">Damage the hidden note</option></select><button className="secondary-button" disabled={busy} onClick={runAttack}>Run attack</button></div>{attack && <div className={attack.detected ? "attack-result detected" : "attack-result"}><strong>{attack.detected ? "Attack detected" : "Attack not detected"}</strong><span>{attack.message}</span><small>Good shares: {attack.validIndexes.length ? attack.validIndexes.map((index) => index + 1).join(", ") : "none"} · Used: {attack.usedIndexes.length ? attack.usedIndexes.map((index) => index + 1).join(", ") : "none"} · Recovery: {attack.recovery}</small></div>}</div>
+      <div className="panel summary-panel attack-panel"><div className="panel-header"><div><strong>Live attack test</strong></div></div><div className="attack-controls"><select value={attackType} onChange={(event) => setAttackType(event.target.value)}><option value="one_pixel">Change one pixel</option><option value="modified_block">Change a block</option><option value="one_missing">Remove one share</option><option value="two_missing">Remove two shares</option><option value="wrong_master_key">Wrong master key</option><option value="wrong_data_hider_key">Wrong note key</option><option value="corrupted_data_hider_payload">Damage the hidden note</option></select><button className="secondary-button" disabled={busy} onClick={runAttack}>Run attack</button></div>{outcome && attack && <div className={outcome.good ? "attack-result detected" : "attack-result"}><strong>{outcome.title}</strong><span>{outcome.text}</span>{attack.domain === "recovery" && <dl><div><dt>Good shares</dt><dd>{list(attack.validIndexes)}</dd></div><div><dt>Shares used</dt><dd>{list(attack.usedIndexes)}</dd></div><div><dt>Recovery</dt><dd>{attack.exact ? "Exact" : "Refused"}</dd></div></dl>}</div>}</div>
       <div className="panel summary-panel paper-panel"><div className="panel-header"><div><strong>Paper and my version</strong></div></div><div className="table-wrap"><table><thead><tr><th>Point</th><th>Paper</th><th>My version</th></tr></thead><tbody>{rows.map(([point, paper, mine]) => <tr key={point}><td>{point}</td><td>{paper}</td><td>{mine}</td></tr>)}</tbody></table></div></div>
     </div>}
   </section>;
